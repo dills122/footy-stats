@@ -20,6 +20,7 @@ import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import type { LeagueTableEntry, Team } from '@app/store/league.models';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
+import { competitionLevel } from '@app/utils/competition-level';
 import {
   buildClubIdentityTeamIndex,
   getClubIdentityNames,
@@ -38,9 +39,9 @@ interface RivalrySeasonRow {
   season: number;
   first: RivalryEntryView;
   second: RivalryEntryView;
-  leader: 'first' | 'second' | 'level';
+  leader: 'first' | 'second' | 'level' | 'parallel';
   leaderLabel: string;
-  relativeStanding: number;
+  relativeStanding: number | null;
   pointsGap: number | null;
 }
 
@@ -48,6 +49,7 @@ interface RivalryEntryView {
   teamName: string;
   clubId: string | null;
   tier: string;
+  level: number;
   tierLabel: string;
   position: number;
   points: number;
@@ -59,6 +61,7 @@ interface RivalryScorecard {
   secondHigher: number;
   level: number;
   sameTier: number;
+  parallel: number;
   firstMorePoints: number;
   secondMorePoints: number;
 }
@@ -262,18 +265,20 @@ export class RivalryComparison {
       .map((season) => {
         const first = this.entryView(firstEntries.get(season)!);
         const second = this.entryView(secondEntries.get(season)!);
-        const comparison = this.compareEntryStanding(
-          firstEntries.get(season)!,
-          secondEntries.get(season)!
-        );
-        const leader = comparison < 0 ? 'first' : comparison > 0 ? 'second' : 'level';
-        const relativeStanding =
-          this.absoluteStandingScore(secondEntries.get(season)!) -
-          this.absoluteStandingScore(firstEntries.get(season)!);
-        const pointsGap =
-          first.tier === second.tier
-            ? firstEntries.get(season)!.points - secondEntries.get(season)!.points
-            : null;
+        const sameTable = first.tier === second.tier;
+        const parallel = !sameTable && first.level === second.level;
+        const relativeStanding = parallel
+          ? null
+          : (second.level - first.level) * 100 + second.position - first.position;
+        const leader =
+          relativeStanding === null
+            ? 'parallel'
+            : relativeStanding > 0
+              ? 'first'
+              : relativeStanding < 0
+                ? 'second'
+                : 'level';
+        const pointsGap = sameTable ? first.points - second.points : null;
 
         return {
           season,
@@ -287,7 +292,9 @@ export class RivalryComparison {
               ? `${first.teamName} higher`
               : leader === 'second'
                 ? `${second.teamName} higher`
-                : 'Level',
+                : leader === 'parallel'
+                  ? 'Same level, separate divisions'
+                  : 'Level',
         };
       });
   });
@@ -298,7 +305,8 @@ export class RivalryComparison {
       firstHigher: rows.filter((row) => row.leader === 'first').length,
       secondHigher: rows.filter((row) => row.leader === 'second').length,
       level: rows.filter((row) => row.leader === 'level').length,
-      sameTier: rows.filter((row) => row.first.tier === row.second.tier).length,
+      sameTier: rows.filter((row) => row.first.level === row.second.level).length,
+      parallel: rows.filter((row) => row.leader === 'parallel').length,
       firstMorePoints: rows.filter((row) => row.pointsGap !== null && row.pointsGap > 0).length,
       secondMorePoints: rows.filter((row) => row.pointsGap !== null && row.pointsGap < 0).length,
     };
@@ -309,9 +317,15 @@ export class RivalryComparison {
       .slice()
       .sort((a, b) => a.season - b.season)
   );
-  sameTierChartRows = computed(() => this.chartRows().filter((row) => row.pointsGap !== null));
+  sameTableChartRows = computed(() => this.chartRows().filter((row) => row.pointsGap !== null));
   protected readonly standingReadings = computed(() =>
     this.chartRows().map(({ season, first, second, relativeStanding }) => {
+      if (relativeStanding === null) {
+        return {
+          season,
+          detail: `Both clubs played at tier ${first.level} in different divisions. Their finishes cannot be ranked against each other.`,
+        };
+      }
       const [higher, lower] = relativeStanding > 0 ? [first, second] : [second, first];
       const gap = Math.abs(relativeStanding);
       const detail =
@@ -324,7 +338,7 @@ export class RivalryComparison {
     })
   );
   protected readonly pointsReadings = computed(() =>
-    this.sameTierChartRows().map(({ season, first, second, pointsGap }) => {
+    this.sameTableChartRows().map(({ season, first, second, pointsGap }) => {
       const gap = Math.abs(pointsGap!);
       const [higher, lower] = pointsGap! > 0 ? [first, second] : [second, first];
       return {
@@ -357,7 +371,7 @@ export class RivalryComparison {
     });
   });
   pointsGapChartOptions = computed<EChartsCoreOption>(() => {
-    const rows = this.sameTierChartRows();
+    const rows = this.sameTableChartRows();
     return this.lineChartOptions({
       rows,
       yAxisName: 'Points gap',
@@ -380,12 +394,12 @@ export class RivalryComparison {
       series: [
         {
           name: selected.first?.name ?? 'First club',
-          data: rows.map((row) => this.tierRank(row.first.tier)),
+          data: rows.map((row) => row.first.level),
           color: this.themeService.chartPalette().primary,
         },
         {
           name: selected.second?.name ?? 'Second club',
-          data: rows.map((row) => this.tierRank(row.second.tier)),
+          data: rows.map((row) => row.second.level),
           color: this.themeService.chartPalette().secondary,
         },
       ],
@@ -431,11 +445,6 @@ export class RivalryComparison {
     );
   }
 
-  tierLabel(tier: string): string {
-    const parsed = Number.parseInt(tier.replace('tier', ''), 10);
-    return Number.isFinite(parsed) ? `Tier ${parsed}` : tier;
-  }
-
   ordinal(value: number): string {
     const mod100 = value % 100;
     if (mod100 >= 11 && mod100 <= 13) {
@@ -455,28 +464,17 @@ export class RivalryComparison {
       teamName: this.store.getTeamNameById(entry.teamId),
       clubId: entry.clubId,
       tier: entry.tier,
-      tierLabel: this.tierLabel(entry.tier),
+      level: competitionLevel(entry.season, entry.tier),
+      tierLabel: this.store.getCompetitionName(entry.season, entry.tier),
       position: entry.pos,
       points: entry.points,
     };
   }
 
   private compareEntryStanding(first: LeagueTableEntry, second: LeagueTableEntry): number {
-    const tierDifference = this.tierRank(first.tier) - this.tierRank(second.tier);
-    if (tierDifference !== 0) {
-      return tierDifference;
-    }
-
-    return first.pos - second.pos;
-  }
-
-  private tierRank(tier: string): number {
-    const parsed = Number.parseInt(tier.replace('tier', ''), 10);
-    return Number.isFinite(parsed) ? parsed : 99;
-  }
-
-  private absoluteStandingScore(entry: LeagueTableEntry): number {
-    return this.tierRank(entry.tier) * 100 + entry.pos;
+    const difference =
+      competitionLevel(first.season, first.tier) - competitionLevel(second.season, second.tier);
+    return first.tier === second.tier ? first.pos - second.pos : difference;
   }
 
   private lineChartOptions({
@@ -487,7 +485,7 @@ export class RivalryComparison {
     yAxisFormatter,
   }: {
     rows: readonly RivalrySeasonRow[];
-    series: { name: string; data: number[]; color: string }[];
+    series: { name: string; data: (number | null)[]; color: string }[];
     yAxisName?: string;
     inverseYAxis?: boolean;
     yAxisFormatter?: (value: number) => string;
@@ -551,7 +549,7 @@ export class RivalryComparison {
         minInterval: 1,
         ...(inverseYAxis && {
           min: 1,
-          max: Math.max(2, ...series.flatMap((item) => item.data)),
+          max: Math.max(2, ...rows.flatMap(({ first, second }) => [first.level, second.level])),
           interval: 1,
         }),
         nameTextStyle: {

@@ -32,7 +32,19 @@
     </button>
   </div>
 
-  @if (!chartSetupsCollapsed()) {
+  @if (legacyLink()) {
+  <p class="app-page-lede" role="status">
+    This link used numeric club IDs, which can change between archives. Check the selected clubs
+    before sharing.
+  </p>
+  } @if (missingTeamNames().length) {
+  <p class="app-page-lede" role="status">
+    Unavailable in this archive: {{ missingTeamNames().join(', ') }}.
+    <button class="clear-btn" type="button" (click)="setSelectedTeamIds(selectedTeamIds())">
+      Remove unavailable clubs
+    </button>
+  </p>
+  } @if (!chartSetupsCollapsed()) {
   <section class="chart-setups app-panel" aria-label="Quick chart setups">
     <div class="chart-setups-head">
       <div>
@@ -336,7 +348,7 @@
           @for (point of series.points; track $index) {
           <tr [attr.data-season]="point.season" tabindex="-1">
             <th scope="row">{{ point.season }}</th>
-            <td>{{ competitionName(point) }}</td>
+            <td>{{ point.competition }}</td>
             <td>
               @if (point.wasPromoted) { Promoted } @if (point.wasRelegated) { Relegated } @if
               (!point.wasPromoted && !point.wasRelegated) { — }

@@ -132,14 +132,22 @@
 
   <section class="deep-panel app-panel">
     <div class="panel-head">
-      <h2>Tier Breakdown</h2>
-      <span>{{ deepStats().tierRows.length }} tiers</span>
+      <h2>Competition Breakdown</h2>
+      <span>
+        {{ deepStats().tierRows.length }} {{ deepStats().tierRows.length === 1 ? 'competition' :
+        'competitions' }}
+      </span>
     </div>
-    <div class="data-window" role="region" aria-label="Tier breakdown scroll area" tabindex="0">
+    <div
+      class="data-window"
+      role="region"
+      aria-label="Competition breakdown scroll area"
+      tabindex="0"
+    >
       <div class="data-table tier-table" role="table" aria-label="Club tier breakdown">
         <div class="print-head" role="rowgroup">
           <div class="data-row data-head" role="row">
-            <span role="columnheader">Tier</span>
+            <span role="columnheader">Competition</span>
             <span role="columnheader">Seasons</span>
             <span role="columnheader">Range</span>
             <span role="columnheader">Best</span>
@@ -195,7 +203,7 @@
           <div class="data-row data-head" role="row">
             <span role="columnheader">Season</span>
             <span role="columnheader">Name</span>
-            <span role="columnheader">Tier</span>
+            <span role="columnheader">Competition</span>
             <span role="columnheader">Pos</span>
             <span role="columnheader">P</span>
             <span role="columnheader">W-D-L</span>

@@ -314,9 +314,7 @@ describe('LeagueTablesViewer', () => {
       'national-league-regional',
     ]);
     expect(fixture.nativeElement.textContent).toContain('Parallel level 6 divisions');
-    expect(fixture.nativeElement.textContent).toContain(
-      'Tier7 should not be read as a true level 7'
-    );
+    expect(fixture.nativeElement.textContent).toContain('North and South play at the same level');
   });
 
   it('collapses and expands the preset strip from the control row', () => {

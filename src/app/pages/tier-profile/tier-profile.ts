@@ -1,3 +1,4 @@
+import { isCompetitionKey } from '@app/utils/competition-level';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -100,10 +101,10 @@ const TIER_DATA_NOTICES: TierDataNoticeDefinition[] = [
   {
     id: 'national-league-regional',
     tiers: ['tier6', 'tier7'],
-    ranges: [{ start: 2021, end: 2025 }],
+    ranges: [{ start: 2004, end: 2025 }],
     title: 'Parallel level 6 divisions',
     detail:
-      'From 2021-2025 in the current archive, National League North and South are stored as tier6 and tier7 slots, but both represent parallel pyramid level 6 divisions. Tier7 should not be read as a true level 7 in this period.',
+      'North and South play at the same level. Both divisions feed the national competition at level 5.',
   },
 ];
 
@@ -116,7 +117,7 @@ const TIER_DATA_NOTICES: TierDataNoticeDefinition[] = [
 })
 export class TierProfile {
   private route = inject(ActivatedRoute);
-  private store = inject(LeagueStore);
+  protected readonly store = inject(LeagueStore);
   private dataLoader = inject(DataLoaderService);
   private tierLabelPipe = inject(LeagueTierToStringyPipe);
   private paramMap = toSignal(this.route.paramMap, {
@@ -137,7 +138,7 @@ export class TierProfile {
   loadFailed = computed(() => !this.hasArchiveData() && this.dataLoader.loadStatus() === 'error');
   fullProfile = computed(() => {
     const tier = this.tierId();
-    if (!/^tier\d+$/.test(tier)) {
+    if (!isCompetitionKey(tier)) {
       return null;
     }
 
@@ -216,8 +217,13 @@ export class TierProfile {
     return `All-time deep stats (${range})`;
   });
   sourceTierLabel = computed(() => {
-    const sourceTier = this.adjacentLowerTier(this.tierId());
-    return sourceTier ? this.formatTierLabel(sourceTier) : '';
+    const profile = this.profile();
+    if (!profile?.latestSeason) return '';
+    return profile.sourceTiers.length > 1
+      ? 'All divisions at the level below'
+      : profile.sourceTiers.length
+        ? this.store.getCompetitionName(profile.latestSeason, profile.sourceTiers[0])
+        : '';
   });
   upperTierId = computed(() => {
     const tier = this.regionalPeer() ? 'tier5' : this.adjacentUpperTier(this.tierId());
@@ -228,8 +234,16 @@ export class TierProfile {
     if (this.tierId() === 'tier7') return { tier: 'tier6', label: 'View North' };
     return null;
   });
+  protected regionalSources = computed(() => {
+    const profile = this.profile();
+    if (this.tierId() !== 'tier5' || !profile?.latestSeason) return [];
+    const season = profile.latestSeason;
+    return profile.sourceTiers
+      .filter((tier) => this.store.getFullTable(season, tier).length)
+      .map((tier) => ({ tier, label: this.store.getCompetitionName(season, tier) }));
+  });
   lowerTierId = computed(() => {
-    if (this.regionalPeer()) return null;
+    if (this.regionalPeer() || this.tierId().includes('-')) return null;
     const tier = this.adjacentLowerTier(this.tierId());
     return tier && this.hasTier(tier) ? tier : null;
   });
@@ -300,6 +314,7 @@ export class TierProfile {
           section,
           rank: index + 1,
           season: row.season,
+          competition: this.store.getCompetitionName(row.season, row.tier),
           gap: row.gap,
           tieBreakerGap: row.tieBreakerGap,
           primaryName: row.primaryName,
@@ -379,13 +394,6 @@ export class TierProfile {
       : null;
   }
 
-  sourceTableQueryParams(season: number): { season: number; tier: string } {
-    return {
-      season,
-      tier: this.adjacentLowerTier(this.tierId()) ?? this.tierId(),
-    };
-  }
-
   movementRows(rows: TierClubTotal[]): TierClubTotal[] {
     return rows.slice(0, 6);
   }
@@ -440,6 +448,8 @@ export class TierProfile {
   }
 
   private formatTierLabel(tier: string): string {
+    const season = this.profile()?.latestSeason;
+    if (tier.includes('-') && season) return this.store.getCompetitionName(season, tier);
     return this.tierLabelPipe.transform(tier) || this.fallbackTierLabel(tier);
   }
 

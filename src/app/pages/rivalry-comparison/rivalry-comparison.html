@@ -53,7 +53,13 @@
     </div>
   </section>
 
-  @if (availablePresets().length) {
+  @if (scorecard().parallel; as count) {
+  <p class="chart-note">
+    The clubs played in different divisions at the same level for {{ count }} shared {{ count === 1
+    ? 'season' : 'seasons' }}. We leave those seasons out of the higher finishes and points gap
+    comparisons.
+  </p>
+  } @if (availablePresets().length) {
   <details class="preset-panel app-disclosure">
     <summary>Known Rivalries</summary>
     <div class="preset-grid">
@@ -78,6 +84,7 @@
       <div class="panel-head">
         <h2>Relative Standing</h2>
       </div>
+      @if (scorecard().parallel < scorecard().sharedSeasons) {
       <p class="chart-note">
         Positive means {{ selectedTeams().first!.name }} finished higher. Negative means {{
         selectedTeams().second!.name }} finished higher. Each league place counts as one, with 100
@@ -99,14 +106,17 @@
         [rows]="seasonRows"
         (openRows)="showAllSeasons.set(true)"
       />
+      } @else {
+      <div class="empty-state">All shared seasons were in parallel divisions.</div>
+      }
     </section>
 
     <section class="rivalry-panel app-panel">
       <div class="panel-head">
-        <h2>Same-Tier Points Gap</h2>
-        <span>{{ sameTierChartRows().length }} seasons</span>
+        <h2>Same-Division Points Gap</h2>
+        <span>{{ sameTableChartRows().length }} seasons</span>
       </div>
-      @if (sameTierChartRows().length) {
+      @if (sameTableChartRows().length) {
       <p class="chart-note">
         Positive means {{ selectedTeams().first!.name }} earned more points. Negative means {{
         selectedTeams().second!.name }} earned more. Zero means equal points.
@@ -118,17 +128,17 @@
         [options]="pointsGapChartOptions()"
         [autoResize]="true"
         (chartInit)="points.bindChart($event)"
-        aria-label="Same-tier points gap by season"
+        aria-label="Same-division points gap by season"
       ></div>
       <app-season-readout
         #points
-        chartName="Same-tier points gap"
+        chartName="Same-division points gap"
         [readings]="pointsReadings()"
         [rows]="seasonRows"
         (openRows)="showAllSeasons.set(true)"
       />
       } @else {
-      <div class="empty-state">No same-tier shared seasons for this pair.</div>
+      <div class="empty-state">No shared league table in the archive.</div>
       }
     </section>
 
@@ -189,6 +199,7 @@
         @for (row of showAllSeasons() ? comparisonRows() : recentRows(); track row.season) {
         <div class="comparison-row" role="row" [attr.data-season]="row.season" tabindex="-1">
           <span role="cell">
+            @if (row.leader === 'parallel') { {{ row.season }} } @else {
             <a
               class="table-link"
               [routerLink]="['/tables']"
@@ -196,31 +207,34 @@
             >
               {{ row.season }}
             </a>
+            }
           </span>
+          @for (entry of [row.first, row.second]; track $index) {
           <span role="cell">
-            @if (row.first.clubId) {
-            <a class="app-club-link" [routerLink]="['/teams', row.first.clubId]">
-              {{ row.first.teamName }}
+            @if (entry.clubId) {
+            <a class="app-club-link" [routerLink]="['/teams', entry.clubId]">
+              {{ entry.teamName }}
             </a>
-            } @else { {{ row.first.teamName }} }
+            } @else { {{ entry.teamName }} }
             <small>
-              {{ row.first.tierLabel }} / {{ ordinal(row.first.position) }} / {{ row.first.points }}
+              @if (row.leader === 'parallel') {
+              <a
+                class="table-link"
+                [attr.aria-label]="entry.tierLabel + ' table for ' + row.season"
+                routerLink="/tables"
+                [queryParams]="{ season: row.season, tier: entry.tier }"
+              >
+                {{ entry.tierLabel }}
+              </a>
+              } @else { {{ entry.tierLabel }} } / {{ ordinal(entry.position) }} / {{ entry.points }}
               pts
             </small>
           </span>
+          }
           <span role="cell">
-            @if (row.second.clubId) {
-            <a class="app-club-link" [routerLink]="['/teams', row.second.clubId]">
-              {{ row.second.teamName }}
-            </a>
-            } @else { {{ row.second.teamName }} }
-            <small>
-              {{ row.second.tierLabel }} / {{ ordinal(row.second.position) }} / {{ row.second.points
-              }} pts
-            </small>
-          </span>
-          <span role="cell">
-            <strong [class.is-level]="row.leader === 'level'">{{ row.leaderLabel }}</strong>
+            <strong [class.is-level]="row.leader === 'level' || row.leader === 'parallel'">
+              {{ row.leaderLabel }}
+            </strong>
           </span>
         </div>
         }

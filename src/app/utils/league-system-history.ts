@@ -351,7 +351,7 @@ export function leagueSystemEraForSeason(season: number): LeagueSystemEra {
 
 export function seasonCompetitionName(season: number, tier: string, archiveTitle?: string): string {
   // The source sometimes calls both regional tables "National League", "North", or "South".
-  if (season >= 2021 && (tier === 'tier6' || tier === 'tier7')) {
+  if (season >= 2015 && (tier === 'tier6' || tier === 'tier7')) {
     return tier === 'tier6' ? 'National League North' : 'National League South';
   }
 

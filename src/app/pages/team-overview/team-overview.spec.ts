@@ -93,6 +93,15 @@ describe('TeamOverview', () => {
     expect(chart.series[0].markArea.data.map(([area]) => area.label.show)).toEqual([false, false]);
   });
 
+  it('keeps regional moves level on the club chart', () => {
+    component.entriesAscending = (() => [
+      { season: 2024, tier: 'tier6' },
+      { season: 2025, tier: 'tier7' },
+    ]) as unknown as typeof component.entriesAscending;
+    const chart = component.chartOptions() as { series: { data: number[] }[] };
+    expect(chart.series[0].data).toEqual([6, 6]);
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

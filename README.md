@@ -20,7 +20,8 @@ Running site: [FootyStats](https://footy.dsteele.dev/)
 - League system history includes links to the tables for each era. Share the page URL to
   reopen the selected era.
 - Movement explorer presets for comparing club paths through the pyramid, with a **Season data**
-  view for the chart records.
+  view for the chart records. Shared movement links use club names to keep the selection stable
+  across archive updates. Older numeric links resolve against the archive in the browser.
 - Rivalry comparisons with searchable club pickers, a scorecard, and expandable shared season
   records. Share the page URL to reopen the same pair.
 - On interactive charts, tap a year or choose a season below the chart. **View season data**
@@ -41,6 +42,13 @@ installs it in the browser.
 - downloaded files are verified against Git blob checksums from the release tag;
 - verified data is stored locally as a browser override;
 - the shipped JSON remains the fallback.
+
+**Use original data** restores the bundled archive, including after you reload the site.
+The reader accepts both the original flat tables and parallel competitions grouped under
+`divisions`. It checks the structure before saving a new archive. North and South keep their
+existing table URLs. Earlier named competitions use the division key, for example
+`/tables?season=1979&tier=tier6-northern-premier`. Each competition has its own standings.
+Promotions from parallel divisions feed the same parent level.
 
 **Not now** remembers the dismissed release in this browser. A newer release will prompt again.
 

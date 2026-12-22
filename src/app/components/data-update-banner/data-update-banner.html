@@ -17,6 +17,10 @@
     } @else if (dataUpdates.installStatus() === 'installed') {
     <strong>Data refreshed</strong>
     <span>The latest archive is now active.</span>
+    } @else if (dataUpdates.hasLocalOverride() && dataUpdates.checkStatus() !== 'error' &&
+    dataUpdates.installStatus() !== 'error') {
+    <strong>Saved archive in use</strong>
+    <span>This browser is using {{ dataUpdates.activeDataInfo()?.version }}.</span>
     } @else {
     <strong>Archive status</strong>
     <span>

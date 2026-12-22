@@ -1,3 +1,4 @@
+import { isCompetitionKey } from '@app/utils/competition-level';
 import { CommonModule } from '@angular/common';
 import { Component, computed, effect, inject, OnDestroy, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -54,10 +55,10 @@ const TABLE_DATA_NOTICES: TableDataNoticeDefinition[] = [
   {
     id: 'national-league-regional',
     tiers: ['tier6', 'tier7'],
-    ranges: [{ start: 2021, end: 2025 }],
+    ranges: [{ start: 2004, end: 2025 }],
     title: 'Parallel level 6 divisions',
     detail:
-      'From 2021-2025 in the current archive, National League North and South are stored as tier6 and tier7 slots, but both represent parallel pyramid level 6 divisions. Tier7 should not be read as a true level 7 in this period.',
+      'North and South play at the same level. Both divisions feed the national competition at level 5.',
   },
 ];
 
@@ -93,7 +94,7 @@ export class LeagueTablesViewerComponent implements OnDestroy {
       .getSeasonTiers()
       .map(({ season, tiers }) => ({
         season,
-        tiers: tiers.filter((tier) => /^tier\d+$/.test(tier)),
+        tiers: tiers.filter((tier) => isCompetitionKey(tier)),
       }))
       .filter(({ tiers }) => tiers.length)
       .sort((a, b) => b.season - a.season)

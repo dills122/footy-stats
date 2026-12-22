@@ -28,6 +28,7 @@ export class DataUpdateBannerComponent {
   );
   protected readonly shouldShow = computed(
     () =>
+      this.dataUpdates.hasLocalOverride() ||
       this.dataUpdates.updateAvailable() ||
       this.dataUpdates.installStatus() === 'installed' ||
       this.dataUpdates.checkStatus() === 'error' ||

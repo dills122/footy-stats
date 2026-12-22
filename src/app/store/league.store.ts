@@ -1,9 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
+import { type ArchiveTables, readArchiveTables } from '@app/utils/archive-tables';
 import { seasonCompetitionName } from '@app/utils/league-system-history';
 import type { LeagueState, LeagueTableEntry, Team } from './league.models';
-
-let nextTeamId = 1;
+import type { SeasonsDocument } from './services/data-bundle.models';
 
 type ClubIdResolver = (teamName: string, season: number) => string | null;
 
@@ -23,21 +22,20 @@ export const LeagueStore = signalStore(
     let seasonTiersIndex: { season: number; tiers: string[] }[] = [];
 
     return {
-      hydrate(rawData: any, resolveClubId?: ClubIdResolver) {
-        nextTeamId = 1;
-        const teamsMap: Record<string, number> = {};
+      hydrate(rawData: SeasonsDocument, resolveClubId?: ClubIdResolver) {
+        this.hydrateTables(readArchiveTables(rawData), resolveClubId);
+      },
+      hydrateTables(archive: ArchiveTables, resolveClubId?: ClubIdResolver) {
+        let nextTeamId = 1;
+        const teamsMap: Record<string, number> = Object.create(null);
         const clubIdsByTeamId = new Map<number, Set<string>>();
         const tables: LeagueTableEntry[] = [];
         const seasons: number[] = [];
         const titles = new Map<string, string>();
 
-        Object.entries(rawData.seasons).forEach(([yearStr, seasonData]) => {
-          const year = +yearStr;
+        archive.forEach((competitions, year) => {
           seasons.push(year);
-
-          Object.entries(seasonData as any).forEach(([tierName, tierValue]: [string, any]) => {
-            const tableRows: any[] = Array.isArray(tierValue) ? tierValue : tierValue.table;
-            const title: unknown = tierValue.metadata?.title;
+          competitions.forEach(({ rows: tableRows, title }, tierName) => {
             if (typeof title === 'string') {
               titles.set(`${year}:${tierName}`, title);
             }

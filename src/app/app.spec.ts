@@ -59,6 +59,27 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
+  it('offers a return to bundled data after reopening a saved archive', () => {
+    const revert = jest.fn();
+    TestBed.overrideProvider(DataUpdateService, {
+      useValue: {
+        updateAvailable: signal(false),
+        hasLocalOverride: signal(true),
+        activeDataInfo: signal({ version: 'v1.5.0' }),
+        checkStatus: signal('idle'),
+        installStatus: signal('idle'),
+        clearLocalOverride: revert,
+        checkForUpdates: checkForUpdatesSpy,
+      },
+    });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const notice: HTMLElement = fixture.nativeElement.querySelector('app-data-update-banner');
+    expect(notice.textContent).toContain('v1.5.0');
+    notice.querySelector('button')!.click();
+    expect(revert).toHaveBeenCalled();
+  });
+
   it('keeps update failures after the page with archive coverage and a retry', async () => {
     TestBed.overrideProvider(LeagueStore, { useValue: { getSeasons: () => [2025, 2022] } });
     TestBed.overrideProvider(DataUpdateService, {

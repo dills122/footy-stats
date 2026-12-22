@@ -7,6 +7,7 @@ describe('GitHub Pages route entry points', () => {
   const script = 'scripts/dev/write-pages-routes.mjs';
   const shell = '<base href="/"><app-root></app-root><script src="main-HASH.js"></script>';
   let output: string;
+  const generatePages = () => execFileSync(process.execPath, [script, output]);
 
   beforeEach(() => {
     output = mkdtempSync(join(tmpdir(), 'footy-pages-'));
@@ -21,7 +22,7 @@ describe('GitHub Pages route entry points', () => {
 
   it('serves archive pages and profiles, including club IDs with spaces', () => {
     writeFileSync(join(output, 'assets', 'club-metadata.json'), '{"clubs":{"aston villa":{}}}');
-    execFileSync(process.execPath, [script, output]);
+    generatePages();
 
     expect(readFileSync(join(output, '404.html'), 'utf8')).toBe(shell);
     for (const directory of [
@@ -39,6 +40,28 @@ describe('GitHub Pages route entry points', () => {
       'leagues/tier7/deep-stats',
     ]) {
       expect(readFileSync(join(output, directory, 'index.html'), 'utf8')).toBe(shell);
+    }
+  });
+
+  it('publishes the South slot and named division routes when only nested tables ship', () => {
+    writeFileSync(join(output, 'assets', 'club-metadata.json'), '{"clubs":{}}');
+    const divisions = (keys: string[]) =>
+      keys.map((divisionKey) => ({ metadata: { divisionKey } }));
+    writeFileSync(
+      join(output, 'assets', 'seasons.json'),
+      JSON.stringify({
+        seasons: {
+          1921: { tier3: { divisions: divisions(['north', 'south']) } },
+          1979: { tier6: { divisions: divisions(['northern-premier', 'southern-midland']) } },
+          2025: { tier6: { divisions: divisions(['north', 'south']) } },
+        },
+      })
+    );
+    generatePages();
+    for (const key of ['tier4', 'tier7', 'tier6-northern-premier', 'tier6-southern-midland']) {
+      expect(readFileSync(join(output, 'leagues', key, 'deep-stats', 'index.html'), 'utf8')).toBe(
+        shell
+      );
     }
   });
 

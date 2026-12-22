@@ -4,6 +4,7 @@ import { Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
+import { competitionLevel } from '@app/utils/competition-level';
 import { LeagueStore } from '@app/store/league.store';
 
 interface ArchiveStat {
@@ -36,7 +37,11 @@ export class Home {
     return seasonsAndTiers?.length ?? 0;
   });
   tiersCount = computed(() => {
-    const tierNames = new Set(this.store.getSeasonTiers().flatMap((season) => season.tiers));
+    const tierNames = new Set(
+      this.store
+        .getSeasonTiers()
+        .flatMap(({ season, tiers }) => tiers.map((tier) => competitionLevel(season, tier)))
+    );
     return tierNames.size;
   });
   archiveLoaded = computed(() => this.seasonsCount() > 0 && this.teamsCount() > 0);

@@ -1,3 +1,4 @@
+import { isCompetitionKey } from '@app/utils/competition-level';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { ThemeService } from '@app/services/theme.service';
@@ -46,7 +47,7 @@ echarts.use([
 export class LeagueDeepStats {
   private themeService = inject(ThemeService);
   private route = inject(ActivatedRoute);
-  private store = inject(LeagueStore);
+  protected readonly store = inject(LeagueStore);
   private dataLoader = inject(DataLoaderService);
   private tierLabelPipe = inject(LeagueTierToStringyPipe);
   private paramMap = toSignal(this.route.paramMap, {
@@ -59,7 +60,7 @@ export class LeagueDeepStats {
   loadFailed = computed(() => !this.hasArchiveData() && this.dataLoader.loadStatus() === 'error');
   profile = computed(() => {
     const tier = this.tierId();
-    if (!/^tier\d+$/.test(tier)) {
+    if (!isCompetitionKey(tier)) {
       return null;
     }
 
@@ -85,7 +86,15 @@ export class LeagueDeepStats {
       competition: this.store.getCompetitionName(season, this.tierId()),
     };
   });
-  sourceTierLabel = computed(() => this.formatTierLabel(this.adjacentLowerTier(this.tierId())));
+  sourceTierLabel = computed(() => {
+    const profile = this.profile();
+    if (!profile?.latestSeason) return '';
+    return profile.sourceTiers.length > 1
+      ? 'All divisions at the level below'
+      : profile.sourceTiers.length
+        ? this.store.getCompetitionName(profile.latestSeason, profile.sourceTiers[0])
+        : '';
+  });
   exportSummary = computed<ExportSummary>(() => {
     const profile = this.profile();
     return {
@@ -96,7 +105,7 @@ export class LeagueDeepStats {
       rows: profile?.totalRows ?? 0,
       seasons: profile?.seasons.length ?? 0,
       uniqueClubs: profile?.uniqueClubCount ?? 0,
-      promotedIn: profile?.promotionInCount ?? 0,
+      promotedIn: profile?.sourceTiers.length ? profile.promotionInCount : 'Untracked',
       relegatedOut: profile?.relegationOutCount ?? 0,
     };
   });
@@ -125,6 +134,7 @@ export class LeagueDeepStats {
           section,
           rank: index + 1,
           season: row.season,
+          competition: this.store.getCompetitionName(row.season, row.tier),
           gap: row.gap,
           tieBreakerGap: row.tieBreakerGap,
           primaryName: row.primaryName,
@@ -442,10 +452,6 @@ export class LeagueDeepStats {
     return { season, tier: this.tierId() };
   }
 
-  sourceTableQueryParams(season: number): { season: number; tier: string } {
-    return { season, tier: this.adjacentLowerTier(this.tierId()) };
-  }
-
   topRows<T>(rows: readonly T[], limit = 12): T[] {
     return rows.slice(0, limit);
   }
@@ -463,16 +469,13 @@ export class LeagueDeepStats {
   }
 
   private formatTierLabel(tier: string): string {
+    const season = this.profile()?.latestSeason;
+    if (tier.includes('-') && season) return this.store.getCompetitionName(season, tier);
     return this.tierLabelPipe.transform(tier) || this.fallbackTierLabel(tier);
   }
 
   private fallbackTierLabel(tier: string): string {
     const parsed = Number.parseInt(tier.replace('tier', ''), 10);
     return Number.isFinite(parsed) ? `Tier ${parsed}` : 'Unknown tier';
-  }
-
-  private adjacentLowerTier(tier: string): string {
-    const parsed = Number.parseInt(tier.replace('tier', ''), 10);
-    return Number.isFinite(parsed) ? `tier${parsed + 1}` : tier;
   }
 }

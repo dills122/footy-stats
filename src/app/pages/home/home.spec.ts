@@ -100,6 +100,16 @@ describe('Home', () => {
     expect(loadDataSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('counts parallel competitions once for each pyramid level', () => {
+    store.hydrate({
+      seasons: {
+        1921: { tier3: [tableRow('North')], tier4: [tableRow('South')] },
+        2025: { tier6: [tableRow('North')], tier7: [tableRow('South')] },
+      },
+    });
+    expect(component.tiersCount()).toBe(2);
+  });
+
   it('shows archive counts after data hydrates', () => {
     store.hydrate({
       seasons: {
