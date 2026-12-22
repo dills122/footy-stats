@@ -1,3 +1,4 @@
+import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ClubMetadataStore } from './club-metadata.store';
 
@@ -64,6 +65,23 @@ describe('ClubMetadataStore', () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
+  });
+
+  it('updates every computed lookup when a refresh adds a missing club and a revert removes it', () => {
+    const original = { ...clubMetadataDocument, clubs: {} };
+    store.hydrate(original);
+    const byId = computed(() => store.getClubById('alpha fc'));
+    const byAlias = computed(() => store.getClubByAlias('Alpha Football Club'));
+    const bySeason = computed(() => store.getClubByTeamSeason('Alpha FC', 2021));
+    const seasonId = computed(() => store.getClubIdForTeamSeason('Alpha FC', 2021));
+    const lookups = () => [byId(), byAlias(), bySeason(), seasonId()];
+
+    expect(lookups()).toEqual([null, null, null, null]);
+    store.hydrate(clubMetadataDocument);
+    const club = store.getClubById('alpha fc');
+    expect(lookups()).toEqual([club, club, club, 'alpha fc']);
+    store.hydrate(original);
+    expect(lookups()).toEqual([null, null, null, null]);
   });
 
   it('hydrates metadata and builds stable lookup indexes', () => {

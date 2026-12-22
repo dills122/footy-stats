@@ -13,6 +13,10 @@ describe('league system history', () => {
     expect(seasonCompetitionName(1921, 'tier4')).toBe('Third Division South');
     expect(seasonCompetitionName(2012, 'tier1', 'League tables')).toBe('Premier League');
     expect(seasonCompetitionName(2012, 'tier5', 'League tables')).toBe('Conference Premier');
+    expect(seasonCompetitionName(2019, 'tier6', 'National League North table')).toBe(
+      'National League North'
+    );
+    expect(seasonCompetitionName(2004, 'tier7', 'Conference South')).toBe('Conference South');
     expect(seasonCompetitionName(2025, 'tier7', 'South')).toBe('National League South');
   });
 

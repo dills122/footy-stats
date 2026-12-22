@@ -91,7 +91,7 @@ describe('RivalryComparison', () => {
     );
   });
 
-  it('builds relative standing, same-tier points gap, and tier path charts', () => {
+  it('builds relative standing, same-division points gap, and tier path charts', () => {
     expect(component.chartRows().map((row) => row.season)).toEqual([2020, 2021, 2022]);
     expect(component.relativeStandingChartOptions()).toMatchObject({
       xAxis: {
@@ -185,7 +185,7 @@ describe('RivalryComparison', () => {
       '2022/23 · Tottenham Hotspur finished 4 points ahead of Arsenal'
     );
     expect(readings[2].textContent).toContain(
-      '2022/23 · Arsenal (Tier 1) · Tottenham Hotspur (Tier 1)'
+      '2022/23 · Arsenal (Premier League) · Tottenham Hotspur (Premier League)'
     );
     const select = element.querySelector<HTMLSelectElement>('app-season-readout select')!;
     select.selectedIndex = 1;
@@ -215,6 +215,88 @@ describe('RivalryComparison', () => {
       dataIndex: 2,
     });
     expect(readings[0].textContent).toContain('2022/23 · Tottenham Hotspur');
+  });
+
+  it('keeps parallel divisions on one level without ranking teams across tables', () => {
+    store.hydrate({
+      seasons: {
+        1921: {
+          tier3: [row('Leamington', 12, 38)],
+          tier4: [row('Worthing', 2, 52)],
+        },
+        1987: {
+          tier6: {
+            table: [],
+            divisions: [
+              {
+                metadata: { title: 'Northern Premier League', divisionKey: 'northern-premier' },
+                table: [row('Leamington', 4, 80)],
+              },
+              {
+                metadata: { title: 'Isthmian League', divisionKey: 'isthmian-premier' },
+                table: [row('Worthing', 4, 80)],
+              },
+            ],
+          },
+        },
+        2025: {
+          tier6: {
+            table: [],
+            divisions: [
+              {
+                metadata: { title: 'National League South', divisionKey: 'south' },
+                table: [row('Worthing', 2, 84)],
+              },
+              {
+                metadata: { title: 'National League North', divisionKey: 'north' },
+                table: [row('Leamington', 21, 39)],
+              },
+            ],
+          },
+        },
+      },
+    });
+    params.next(convertToParamMap({ first: 'Leamington', second: 'Worthing' }));
+    fixture.detectChanges();
+    expect(component.scorecard()).toMatchObject({
+      sharedSeasons: 3,
+      sameTier: 3,
+      firstHigher: 0,
+      secondHigher: 0,
+      parallel: 3,
+    });
+    for (const record of component.comparisonRows()) {
+      expect(record).toMatchObject({ leader: 'parallel', relativeStanding: null, pointsGap: null });
+    }
+    expect(component.tierPathChartOptions()).toMatchObject({
+      series: [{ data: [3, 6, 6] }, { data: [3, 6, 6] }],
+    });
+    expect(component.pointsGapChartOptions()).toMatchObject({ series: [] });
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelectorAll('.rivalry-chart')).toHaveLength(1);
+    expect(root.textContent).toContain('National League South');
+    expect(root.textContent).toContain('Third Division South');
+    expect(root.textContent).toContain('Isthmian League');
+    expect(root.querySelector('a[href="/tables?season=2025&tier=tier7"]')).toBeTruthy();
+  });
+
+  it('omits unranked seasons from the standing gap without hiding comparable seasons', () => {
+    store.hydrate({
+      seasons: {
+        2024: { tier5: [row('Leamington', 1, 90), row('Worthing', 9, 54)] },
+        2025: { tier6: [row('Leamington', 6, 58)], tier7: [row('Worthing', 5, 65)] },
+      },
+    });
+    params.next(convertToParamMap({ first: 'Leamington', second: 'Worthing' }));
+    fixture.detectChanges();
+    expect(component.relativeStandingChartOptions()).toMatchObject({
+      series: [{ data: [8, null] }],
+    });
+    expect(component.pointsGapChartOptions()).toMatchObject({ series: [{ data: [36] }] });
+    expect(component.scorecard()).toMatchObject({ firstHigher: 1, secondHigher: 0, parallel: 1 });
+    expect(fixture.nativeElement.querySelector('app-season-readout p').textContent).toContain(
+      'different divisions'
+    );
   });
 
   it('writes club names to the URL and restores differently linked pairs', () => {

@@ -105,6 +105,33 @@ describe('TierProfile', () => {
     expect(nav.textContent).not.toMatch(/Tier (above|below)/);
   });
 
+  it('links both regional feeders and counts their promotions together', () => {
+    paramMap$.next(convertToParamMap({ tier: 'tier5' }));
+    fixture.detectChanges();
+    const nav: HTMLElement = fixture.nativeElement.querySelector('.profile-action-links');
+    expect(nav.querySelector('a[href="/leagues/tier6"]')?.textContent).toContain('North');
+    expect(nav.querySelector('a[href="/leagues/tier7"]')?.textContent).toContain('South');
+    expect(component.profile()?.promotionInCount).toBe(2);
+  });
+
+  it('names a historical division without linking South as the lower level', () => {
+    const division = (divisionKey: string, title: string) => ({
+      metadata: { divisionKey, title },
+      table: [row(title, 1, 80, 70, 40, false, true)],
+    });
+    store.hydrate({
+      seasons: {
+        1979: { tier6: { divisions: [division('northern-premier', 'Northern Premier League')] } },
+        2025: { tier7: [row('South FC', 1, 60, 50, 40, false, true)] },
+      },
+    });
+    paramMap$.next(convertToParamMap({ tier: 'tier6-northern-premier' }));
+    fixture.detectChanges();
+    expect(component.tierLabel()).toBe('Northern Premier League');
+    expect(component.lowerTierId()).toBeNull();
+    expect(component.profile()?.sourceTiers).toEqual([]);
+  });
+
   it('collapses secondary close season sections by default', () => {
     const element: HTMLElement = fixture.nativeElement;
     const survivalToggle = Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find(

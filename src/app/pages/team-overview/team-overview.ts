@@ -33,6 +33,7 @@ import {
   buildClubDisplayNamePeriods,
   type ClubDisplayNamePeriod,
 } from '@app/utils/club-identity-ranges';
+import { competitionLevel } from '@app/utils/competition-level';
 import { buildClubPerformanceMilestones } from '@app/utils/club-performance-milestones';
 import { buildWikipediaLinks } from '@app/utils/link-builders';
 import { getWartimeSuspensionRanges } from '@app/utils/wartime-suspensions';
@@ -292,7 +293,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     this.entries().map((entry) => ({
       season: entry.season,
       tier: entry.tier,
-      tierLabel: this.tierLabel(entry.tier),
+      tierLabel: this.tierLabel(entry.tier, entry.season),
       teamName: this.leagueStore.getTeamNameById(entry.teamId),
       clubId: entry.clubId,
       position: entry.pos,
@@ -330,7 +331,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       sourcePath: `/teams/${this.clubId()} season ${entry.season}`,
       clubName: entry.teamName || this.club()?.canonicalName || undefined,
       season: entry.season,
-      competition: this.tierLabel(entry.tier),
+      competition: this.tierLabel(entry.tier, entry.season),
     };
   }
 
@@ -470,7 +471,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     this.entriesAscending().map((entry) => ({
       season: entry.season,
       tier: entry.tier,
-      tierLabel: this.tierLabel(entry.tier),
+      tierLabel: this.tierLabel(entry.tier, entry.season),
       positionLabel: this.ordinal(entry.pos),
       recordLabel: `${entry.won}-${entry.drawn}-${entry.lost}`,
       movementLabel: this.movementLabel(entry),
@@ -574,9 +575,9 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     const entriesBySeason = new Map(entries.map((entry) => [entry.season, entry]));
     const data = seasons.map((season) => {
       const entry = entriesBySeason.get(season);
-      return entry ? this.tierNumber(entry.tier) : null;
+      return entry ? competitionLevel(entry.season, entry.tier) : null;
     });
-    const tierValues = entries.map((entry) => this.tierNumber(entry.tier));
+    const tierValues = entries.map((entry) => competitionLevel(entry.season, entry.tier));
     const isSmallChart = this.historyDisplayMode() === 'small-chart';
     const wartimeMarkAreas = this.wartimeRanges().map((range) => [
       {
@@ -676,8 +677,13 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     };
   });
 
-  tierLabel(tier: string): string {
-    return TIER_LABELS[tier] ?? tier;
+  tierLabel(tier: string, season?: number): string {
+    if (season !== undefined) return this.leagueStore.getCompetitionName(season, tier);
+    const latest = this.entries().find((entry) => entry.tier === tier);
+    return (
+      TIER_LABELS[tier] ??
+      (latest ? this.leagueStore.getCompetitionName(latest.season, tier) : tier)
+    );
   }
 
   aliasLetter(alias: string): string {
@@ -694,7 +700,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     if (!entry) {
       return 'No table record';
     }
-    return `${formatSeason(entry.season)} · ${this.tierLabel(entry.tier)} · ${this.ordinal(entry.pos)}`;
+    return `${formatSeason(entry.season)} · ${this.tierLabel(entry.tier, entry.season)} · ${this.ordinal(entry.pos)}`;
   }
 
   ordinal(value: number): string {
@@ -766,15 +772,10 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       return `${season}: no table record`;
     }
 
-    return `${season}: ${this.tierLabel(entry.tier)}, ${this.ordinal(entry.pos)}, ${entry.points} pts`;
+    return `${season}: ${this.tierLabel(entry.tier, entry.season)}, ${this.ordinal(entry.pos)}, ${entry.points} pts`;
   }
 
   private tierRank(tier: string): number {
-    const parsed = Number.parseInt(tier.replace('tier', ''), 10);
-    return Number.isFinite(parsed) ? parsed : 99;
-  }
-
-  private tierNumber(tier: string): number {
     const parsed = Number.parseInt(tier.replace('tier', ''), 10);
     return Number.isFinite(parsed) ? parsed : 99;
   }

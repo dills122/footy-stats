@@ -16,7 +16,6 @@ import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import { DataExportMenu } from '@app/components/data-export-menu/data-export-menu';
-import { LeagueTierToStringyPipe } from '@app/pipes/league-tier-to-stringy-pipe';
 import { ClubMetadataStore } from '@app/store/club-metadata.store';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
@@ -37,7 +36,7 @@ echarts.use([
 @Component({
   selector: 'app-team-deep-stats',
   imports: [CommonModule, MatButtonModule, RouterLink, NgxEchartsDirective, DataExportMenu],
-  providers: [LeagueTierToStringyPipe, provideEchartsCore({ echarts })],
+  providers: [provideEchartsCore({ echarts })],
   templateUrl: './team-deep-stats.html',
   styleUrl: './team-deep-stats.scss',
 })
@@ -47,7 +46,6 @@ export class TeamDeepStats {
   private clubMetadataStore = inject(ClubMetadataStore);
   private leagueStore = inject(LeagueStore);
   private dataLoader = inject(DataLoaderService);
-  private tierLabelPipe = inject(LeagueTierToStringyPipe);
   private paramMap = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
   });
@@ -73,7 +71,7 @@ export class TeamDeepStats {
     buildTeamDeepStatsData(
       this.entries(),
       (teamId) => this.leagueStore.getTeamNameById(teamId),
-      (tier) => this.tierLabel(tier)
+      (tier, season) => this.leagueStore.getCompetitionName(season, tier)
     )
   );
   exportSummary = computed<ExportSummary>(() => ({
@@ -224,16 +222,6 @@ export class TeamDeepStats {
 
   tableQueryParams(season: number, tier: string): { season: number; tier: string } {
     return { season, tier };
-  }
-
-  tierLabel(tier: string): string {
-    const label = this.tierLabelPipe.transform(tier);
-    if (label) {
-      return label;
-    }
-
-    const parsed = Number.parseInt(tier.replace('tier', ''), 10);
-    return Number.isFinite(parsed) ? `Tier ${parsed}` : tier;
   }
 
   ordinal(value: number): string {

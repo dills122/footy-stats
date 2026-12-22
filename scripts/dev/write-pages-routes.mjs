@@ -11,11 +11,23 @@ const [metadata, archive] = await Promise.all(
 );
 
 const routes = ['tables', 'system', 'movement', 'rivalries', 'teams'];
-const tiers = new Set(
-  Object.values(archive.seasons).flatMap((season) =>
-    Object.keys(season).filter((key) => /^tier\d+$/.test(key))
-  )
-);
+const tiers = new Set();
+for (const season of Object.values(archive.seasons)) {
+  for (const [key, table] of Object.entries(season)) {
+    if (!/^tier\d+$/.test(key)) continue;
+    if (!table.divisions?.length) tiers.add(key);
+    for (const division of table.divisions ?? []) {
+      const id = division.metadata?.divisionKey;
+      if (typeof id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
+        throw new Error('Invalid archive division key');
+      }
+      const regional = key === 'tier3' || key === 'tier6';
+      if (regional && id === 'north') tiers.add(key);
+      else if (regional && id === 'south') tiers.add(key === 'tier3' ? 'tier4' : 'tier7');
+      else tiers.add(key + '-' + id);
+    }
+  }
+}
 
 // Preserve URLs already shared from browser-updated archives while the bundled
 // archive lags behind. These paths only serve the shell, never synthetic records.

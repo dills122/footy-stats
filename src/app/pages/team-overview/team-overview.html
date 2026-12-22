@@ -309,7 +309,7 @@
         </span>
         <span data-label="Tier">
           <a class="app-club-link" [routerLink]="['/leagues', entry.tier]">
-            {{ tierLabel(entry.tier) }}
+            {{ tierLabel(entry.tier, entry.season) }}
           </a>
         </span>
         <span data-label="Position">{{ ordinal(entry.pos) }}</span>
@@ -341,7 +341,7 @@
         <div class="mobile-recent-facts">
           <span>
             <a class="app-club-link" [routerLink]="['/leagues', entry.tier]">
-              {{ tierLabel(entry.tier) }}
+              {{ tierLabel(entry.tier, entry.season) }}
             </a>
             / {{ ordinal(entry.pos) }}
           </span>

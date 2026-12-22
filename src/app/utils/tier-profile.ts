@@ -1,3 +1,4 @@
+import { competitionLevel } from './competition-level';
 import type { LeagueTableEntry, Team } from '@app/store/league.models';
 
 export interface TierClubTotal {
@@ -9,6 +10,7 @@ export interface TierClubTotal {
 }
 
 export interface TierRaceRow {
+  tier: string;
   season: number;
   gap: number;
   tieBreakerGap: number | null;
@@ -73,6 +75,7 @@ export interface TierProfileData {
   latestSeason: number | null;
   uniqueClubCount: number;
   totalRows: number;
+  sourceTiers: string[];
   promotionInCount: number;
   relegationOutCount: number;
   mostSeasons: TierClubTotal[];
@@ -113,9 +116,13 @@ export function buildTierProfileData(
   options: TierProfileBuildOptions = {}
 ): TierProfileData {
   const targetEntries = entries.filter((entry) => entry.tier === tier);
-  const sourceTier = adjacentLowerTier(tier);
-  const sourceEntries = sourceTier ? entries.filter((entry) => entry.tier === sourceTier) : [];
   const seasonTables = groupSeasonTables(targetEntries);
+  // Promotions feed a level from every parallel division immediately below it.
+  const sourceEntries = entries.filter(
+    ({ season, tier: source }) =>
+      seasonTables.has(season) &&
+      competitionLevel(season, source) === competitionLevel(season, tier) + 1
+  );
   const sourceSeasonTables = groupSeasonTables(sourceEntries);
   const seasons = Array.from(seasonTables.keys()).sort((a, b) => a - b);
   const clubKeys = new Set(targetEntries.map((entry) => clubKey(entry)));
@@ -130,6 +137,7 @@ export function buildTierProfileData(
     latestSeason: seasons.at(-1) ?? null,
     uniqueClubCount: clubKeys.size,
     totalRows: targetEntries.length,
+    sourceTiers: [...new Set(sourceEntries.map((entry) => entry.tier))],
     promotionInCount: sourceEntries.filter((entry) => entry.wasPromoted).length,
     relegationOutCount: targetEntries.filter((entry) => entry.wasRelegated).length,
     mostSeasons: rankClubTotals(targetEntries, getTeamById, () => true, 'seasons', leaderLimit),
@@ -149,7 +157,7 @@ export function buildTierProfileData(
     ),
     longestStays: longestContinuousStays(targetEntries, seasons, getTeamById, false, runLimit),
     longestActiveStays: longestContinuousStays(targetEntries, seasons, getTeamById, true, runLimit),
-    mostPromotionsIn: sourceTier
+    mostPromotionsIn: sourceEntries.length
       ? rankClubTotals(
           sourceEntries,
           getTeamById,
@@ -362,8 +370,19 @@ function closePromotionRaces(
   getTeamById: TeamLookup,
   limit: number
 ): TierRaceRow[] {
-  return Array.from(sourceSeasonTables.entries())
-    .flatMap(([season, table]) => {
+  // A promotion race belongs to one table even when churn combines multiple divisions.
+  const competitions = new Map<string, LeagueTableEntry[]>();
+  for (const rows of sourceSeasonTables.values()) {
+    for (const row of rows) {
+      const key = row.season + ':' + row.tier;
+      const table = competitions.get(key) ?? [];
+      table.push(row);
+      competitions.set(key, table);
+    }
+  }
+  return Array.from(competitions.values())
+    .flatMap((table) => {
+      const season = table[0].season;
       const sorted = sortTable(table);
       const promoted = sorted.filter((entry) => entry.wasPromoted).sort(byPosition);
       const lastPromoted = promoted.at(-1);
@@ -564,6 +583,7 @@ function raceRow(
 
   return {
     season,
+    tier: primary.tier,
     gap,
     tieBreakerGap,
     primaryName: getTeamById(primary.teamId)?.name ?? 'Unknown',
@@ -720,16 +740,6 @@ function notableRow(
     teamName: getTeamById(entry.teamId)?.name ?? 'Unknown',
     clubId: entry.clubId,
   };
-}
-
-function adjacentLowerTier(tier: string): string | null {
-  const value = tierNumber(tier);
-  return value ? `tier${value + 1}` : null;
-}
-
-function tierNumber(tier: string): number | null {
-  const parsed = Number.parseInt(tier.replace('tier', ''), 10);
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function clubKey(entry: LeagueTableEntry): string {

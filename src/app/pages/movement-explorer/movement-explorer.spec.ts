@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { LeagueStore } from '@app/store/league.store';
 import { of } from 'rxjs';
 import { MovementExplorer } from './movement-explorer';
@@ -64,11 +64,12 @@ describe('MovementExplorer chart presentation', () => {
 
   afterEach(() => {
     fixture?.destroy();
+    jest.useRealTimers();
     document.documentElement.removeAttribute('data-theme');
   });
 
   it('reveals overlapping paths and lets keyboard users inspect each season', () => {
-    component.selectedTeamIds.set([1, 2, 3, 4, 5, 6]);
+    component.setSelectedTeamIds([1, 2, 3, 4, 5, 6]);
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
     expect(element.querySelector('.chart-context')?.textContent).toContain(
@@ -104,8 +105,109 @@ describe('MovementExplorer chart presentation', () => {
     }
   });
 
+  it('preserves the competition in level paths and exported rows across regional moves', () => {
+    const store = TestBed.inject(LeagueStore);
+    store.hydrate({
+      seasons: {
+        1921: { tier4: [row('Worthing', 2)] },
+        1987: {
+          tier6: {
+            table: [],
+            divisions: [
+              {
+                metadata: { title: 'Northern Premier League', divisionKey: 'northern-premier' },
+                table: [row('Leamington', 4)],
+              },
+              {
+                metadata: { title: 'Isthmian League', divisionKey: 'isthmian-premier' },
+                table: [row('Worthing', 4)],
+              },
+            ],
+          },
+        },
+        2024: { tier6: [row('Worthing', 9)] },
+        2025: { tier7: [row('Worthing', 4)] },
+      },
+    });
+    fixture.detectChanges();
+    component.setSelectedTeamIds([1]);
+    component.selectedStartSeason.set(1921);
+    component.selectedEndSeason.set(2025);
+    fixture.detectChanges();
+    expect(component.exportRows()).toMatchObject([
+      { tier: 3, tierLabel: 'Third Division South' },
+      { tier: 6, tierLabel: 'Isthmian League' },
+      { tier: 6, tierLabel: 'National League North' },
+      { tier: 6, tierLabel: 'National League South' },
+    ]);
+    expect(component.chartOptions()).toMatchObject({ series: [{ data: [3, 6, 6, 6] }] });
+    expect(fixture.nativeElement.querySelector('app-season-readout p').textContent).toContain(
+      'National League South'
+    );
+  });
+
+  it('retains the chosen clubs by name when an archive change reassigns IDs', () => {
+    component.setSelectedTeamIds([2, 1]);
+    component.toggleFocusedTeam(1);
+    const store = TestBed.inject(LeagueStore);
+    store.hydrate({
+      seasons: { 2025: { tier1: [row('Fulham', 1), row('Arsenal', 2), row('Chelsea', 3)] } },
+    });
+    fixture.detectChanges();
+    expect(component.selectedTeamIds()).toEqual([3, 2]);
+    expect(component.focusedTeamId()).toBe(2);
+    store.hydrate({ seasons: { 2025: { tier1: [row('Chelsea', 1)] } } });
+    fixture.detectChanges();
+    expect(component.selectedTeamIds()).toEqual([1]);
+    expect(component.focusedTeamId()).toBeNull();
+  });
+
+  it.each(['4,1', 'Manchester City,Arsenal'])(
+    'restores %s and shares stable names',
+    (teams: string) => {
+      jest.useFakeTimers();
+      fixture.destroy();
+      const route = TestBed.inject(ActivatedRoute);
+      const query = convertToParamMap({ teams, start: '2024', end: '2025' });
+      jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      Object.assign(route, { queryParamMap: of(query), snapshot: { queryParamMap: query } });
+      fixture = TestBed.createComponent(MovementExplorer);
+      fixture.detectChanges();
+      component = fixture.componentInstance;
+      expect(component.selectedTeamIds()).toEqual([4, 1]);
+      expect(fixture.nativeElement.textContent.includes('numeric club IDs')).toBe(teams === '4,1');
+      jest.advanceTimersByTime(160);
+      expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({
+          queryParams: expect.objectContaining({ teams: 'Manchester City,Arsenal' }),
+        })
+      );
+    }
+  );
+
+  it('keeps an unavailable club request until the archive includes it', () => {
+    fixture.destroy();
+    const query = convertToParamMap({ teams: 'Arsenal,Worthing' });
+    Object.assign(TestBed.inject(ActivatedRoute), {
+      queryParamMap: of(query),
+      snapshot: { queryParamMap: query },
+    });
+    fixture = TestBed.createComponent(MovementExplorer);
+    fixture.detectChanges();
+    component = fixture.componentInstance;
+    expect(component.selectedTeamIds()).toEqual([1]);
+    expect(fixture.nativeElement.textContent).toContain('Unavailable in this archive: Worthing');
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: { 2025: { tier1: [row('Worthing', 1), row('Arsenal', 2)] } },
+    });
+    fixture.detectChanges();
+    expect(component.selectedTeamIds()).toEqual([2, 1]);
+    expect(fixture.nativeElement.textContent).not.toContain('Unavailable in this archive');
+  });
+
   it('takes Down to the matching club button and supports nicknames', () => {
-    component.selectedTeamIds.set([1]);
+    component.setSelectedTeamIds([1]);
     component.configCollapsed.set(false);
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
@@ -124,7 +226,7 @@ describe('MovementExplorer chart presentation', () => {
   });
 
   it('keeps dense Terrace comparisons legible and makes inactive clubs distinct', () => {
-    component.selectedTeamIds.set([1, 2, 3, 4, 5, 6]);
+    component.setSelectedTeamIds([1, 2, 3, 4, 5, 6]);
     component.selectedStartSeason.set(2024);
     component.selectedEndSeason.set(2025);
 

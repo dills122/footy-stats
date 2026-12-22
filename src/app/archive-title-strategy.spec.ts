@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { provideRouter, Router, TitleStrategy } from '@angular/router';
 import { ArchiveTitleStrategy } from './archive-title-strategy';
+import { LeagueStore } from './store/league.store';
 import { ClubMetadataStore } from './store/club-metadata.store';
 
 @Component({ template: '' })
@@ -32,5 +33,22 @@ describe('ArchiveTitleStrategy', () => {
     await router.navigateByUrl('/leagues/tier2');
     TestBed.tick();
     expect(title.getTitle()).toBe('Championship · Tier Profile | FootyStats');
+    await router.navigateByUrl('/leagues/tier6-northern-premier');
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: {
+        1979: {
+          tier6: {
+            divisions: [
+              {
+                metadata: { divisionKey: 'northern-premier', title: 'Northern Premier League' },
+                table: [{ team: 'Mossley' }],
+              },
+            ],
+          },
+        },
+      },
+    });
+    TestBed.tick();
+    expect(title.getTitle()).toBe('Northern Premier League · Tier Profile | FootyStats');
   });
 });
