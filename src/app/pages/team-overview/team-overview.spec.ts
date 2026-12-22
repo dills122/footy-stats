@@ -73,6 +73,26 @@ describe('TeamOverview', () => {
     fixture.detectChanges();
   });
 
+  it('shows whole league tiers and separates wartime dates from plot labels', () => {
+    component.entriesAscending = (() => [
+      { season: 1914, tier: 'tier3' },
+      { season: 1946, tier: 'tier1' },
+    ]) as unknown as typeof component.entriesAscending;
+    const chart = component.chartOptions() as {
+      yAxis: { axisLabel: { formatter: (value: number) => string } };
+      series: { markArea: { data: { label: { show: boolean } }[][] } }[];
+    };
+    expect(chart.yAxis).toMatchObject({ min: 1, max: 3, interval: 1, inverse: true });
+    expect(chart.yAxis.axisLabel.formatter(3)).toBe('Tier 3');
+    expect(
+      component.wartimeRanges().map(({ startSeason, endSeason }) => [startSeason, endSeason])
+    ).toEqual([
+      [1915, 1918],
+      [1939, 1945],
+    ]);
+    expect(chart.series[0].markArea.data.map(([area]) => area.label.show)).toEqual([false, false]);
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });
@@ -140,7 +160,7 @@ describe('TeamOverview', () => {
     expect(deepStatsLink?.getAttribute('href')).toBe('/teams/alpha%20fc/deep-stats');
   });
 
-  it('labels identity periods ending in the latest tracked season as current', () => {
+  it('labels identity periods ending in the latest tracked season as full seasons', () => {
     component.latestDataSeason = (() => 2025) as typeof component.latestDataSeason;
 
     expect(
@@ -150,7 +170,7 @@ describe('TeamOverview', () => {
         endSeason: 2025,
         omittedRanges: [],
       })
-    ).toBe('2024-current (2025)');
+    ).toBe('2024-2025/26');
   });
 
   it('builds historical status copy from metadata sources', () => {
@@ -242,7 +262,7 @@ describe('TeamOverview', () => {
     });
   });
 
-  it('labels the tracked season range as current when it reaches the latest season', () => {
+  it('labels the tracked season range as full seasons when it reaches the latest season', () => {
     component.latestDataSeason = (() => 2025) as typeof component.latestDataSeason;
     component.club = (() => ({
       clubId: 'example fc',
@@ -261,6 +281,6 @@ describe('TeamOverview', () => {
       },
     })) as unknown as typeof component.club;
 
-    expect(component.trackedSeasonRangeLabel()).toBe('2020 to current (2025)');
+    expect(component.trackedSeasonRangeLabel()).toBe('2020 to 2025/26');
   });
 });

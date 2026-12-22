@@ -1,7 +1,7 @@
 import { signal, type WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService, type DataLoadStatus } from '@app/store/services/hydrate-store-json';
 import { Home } from './home';
@@ -49,6 +49,15 @@ describe('Home', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('sends a trimmed club query to the directory and links the first table', () => {
+    const root: HTMLElement = fixture.nativeElement;
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    root.querySelector('input')!.value = '  Spurs  ';
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(navigate).toHaveBeenCalledWith(['/teams'], { queryParams: { q: 'Spurs' } });
+    expect(root.querySelector('a[href="/tables?season=1888&tier=tier1"]')).toBeTruthy();
   });
 
   it('reserves archive metrics without flashing loading UI before delayed loading is visible', () => {
@@ -117,6 +126,23 @@ describe('Home', () => {
     expect(element.querySelector('.archive-meta')?.textContent).toContain('3 clubs');
   });
 
+  it('builds split flaps only after hydration and keeps intermediate digits decorative', () => {
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('.ticker')).toBeNull();
+    store.hydrate(archiveFixture());
+    fixture.detectChanges();
+
+    const counters = Array.from(root.querySelectorAll('.archive-count'));
+    expect(counters).toHaveLength(3);
+    for (const count of counters) {
+      const ticker = count.querySelector('.ticker[aria-hidden="true"]')!;
+      expect(ticker.querySelectorAll('.flap').length).toBeGreaterThan(1);
+      expect(ticker.querySelector('.flap:last-child')?.getAttribute('data-face')).toBe(
+        count.textContent?.trim()
+      );
+    }
+  });
+
   it('shows only real counts, including after switching archive bundles', () => {
     const element: HTMLElement = fixture.nativeElement;
     const displayedCounts = () =>
@@ -132,6 +158,8 @@ describe('Home', () => {
     store.hydrate({ seasons: { 2025: { tier1: [tableRow('Alpha FC')] } } });
     fixture.detectChanges();
     expect(displayedCounts()).toEqual(['1', '1', '1']);
+    const faces = element.querySelectorAll('.wheel .flap:last-child');
+    expect(Array.from(faces, (face) => face.getAttribute('data-face'))).toEqual(displayedCounts());
   });
 });
 

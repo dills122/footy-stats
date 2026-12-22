@@ -20,25 +20,14 @@
 <section class="tier-profile app-surface app-page-shell">
   <nav class="profile-top-actions" aria-label="Tier profile actions">
     <a class="back-link" routerLink="/tables">Back to tables</a>
-    <div class="profile-action-links">
-      <app-data-export-menu
-        [title]="'Tier profile ' + tierLabel()"
-        [filename]="exportFilename()"
-        [summary]="exportSummary()"
-        [rows]="exportRows()"
-        [data]="profile()"
-      />
-      <a mat-button [routerLink]="['/leagues', tierId(), 'deep-stats']">Deep stats</a>
-      @if (latestTableQueryParams(); as latestTableParams) {
-      <a mat-stroked-button routerLink="/tables" [queryParams]="latestTableParams">
-        View latest table
-      </a>
-      } @if (upperTierId(); as upperTier) {
-      <a mat-button [routerLink]="['/leagues', upperTier]">Tier above</a>
-      } @if (lowerTierId(); as lowerTier) {
-      <a mat-button [routerLink]="['/leagues', lowerTier]">Tier below</a>
-      }
-    </div>
+    <app-data-export-menu
+      menuLabel="Tools"
+      [title]="'Tier profile ' + tierLabel()"
+      [filename]="exportFilename()"
+      [summary]="exportSummary()"
+      [rows]="exportRows()"
+      [data]="profile()"
+    />
   </nav>
 
   <header class="profile-header app-page-header">
@@ -51,6 +40,22 @@
       </p>
     </div>
   </header>
+  <div class="profile-action-links">
+    <a mat-button [routerLink]="['/leagues', tierId(), 'deep-stats']">{{ deepStatsLabel() }}</a>
+    @if (latestTableQueryParams(); as latestTableParams) {
+    <a mat-stroked-button routerLink="/tables" [queryParams]="latestTableParams">
+      View latest table
+    </a>
+    } @if (upperTierId(); as upperTier) {
+    <a mat-button [routerLink]="['/leagues', upperTier]">
+      {{ regionalPeer() ? 'View National League' : 'Tier above' }}
+    </a>
+    } @if (regionalPeer(); as peer) {
+    <a mat-button [routerLink]="['/leagues', peer.tier]">{{ peer.label }}</a>
+    } @else if (lowerTierId(); as lowerTier) {
+    <a mat-button [routerLink]="['/leagues', lowerTier]">Tier below</a>
+    }
+  </div>
 
   @if (dataNotices().length) {
   <section class="data-notice-stack" aria-label="Data classification notes">

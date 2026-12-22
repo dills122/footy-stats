@@ -77,6 +77,14 @@ export class LeagueDeepStats {
     return profile.totalRows ? profile : null;
   });
   tierLabel = computed(() => this.formatTierLabel(this.tierId()));
+  protected latestTable = computed(() => {
+    const season = this.profile()?.latestSeason;
+    if (!season) return null;
+    return {
+      queryParams: this.tableQueryParams(season),
+      competition: this.store.getCompetitionName(season, this.tierId()),
+    };
+  });
   sourceTierLabel = computed(() => this.formatTierLabel(this.adjacentLowerTier(this.tierId())));
   exportSummary = computed<ExportSummary>(() => {
     const profile = this.profile();

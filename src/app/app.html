@@ -3,7 +3,6 @@
   <header class="app-header">
     <app-main-toolbar />
   </header>
-  <app-data-update-banner />
   <main #mainContent id="main-content" class="app-content" tabindex="-1">
     <router-outlet />
   </main>
@@ -20,6 +19,7 @@
   </button>
   }
 
+  <app-data-update-banner />
   <footer class="app-footer">
     <div class="footer-inner">
       <section class="footer-brand" aria-label="FootyStats project">
@@ -44,11 +44,9 @@
       <nav class="footer-nav" aria-label="Footer">
         <div class="footer-link-group">
           <p>Explore</p>
-          <a routerLink="/">Archive home</a>
-          <a routerLink="/tables">Tables</a>
-          <a routerLink="/system">League system</a>
-          <a routerLink="/movement">Movement</a>
-          <a routerLink="/teams">Clubs</a>
+          @for (item of navigation; track item.path) {
+          <a [routerLink]="item.path">{{ item.label }}</a>
+          }
         </div>
         <div class="footer-link-group">
           <p>Profiles</p>

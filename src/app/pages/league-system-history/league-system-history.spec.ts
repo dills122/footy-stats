@@ -1,6 +1,6 @@
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { LeagueSystemHistory } from './league-system-history';
 
 describe('LeagueSystemHistory', () => {
@@ -59,6 +59,18 @@ describe('LeagueSystemHistory', () => {
     fixture.detectChanges();
 
     expect(component.eraSelectorCollapsed()).toBe(true);
+    expect(component.activeEra().id).toBe('regional-third');
+  });
+
+  it('links to the single Third Division and persists the era in the URL', async () => {
+    component.selectEra('third-division');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(TestBed.inject(Router).url).toContain('era=third-division');
+    expect(fixture.nativeElement.querySelector('.table-link').getAttribute('href')).toBe(
+      '/tables?season=1920&tier=tier3'
+    );
+    await TestBed.inject(Router).navigateByUrl('/?era=regional-third');
     expect(component.activeEra().id).toBe('regional-third');
   });
 

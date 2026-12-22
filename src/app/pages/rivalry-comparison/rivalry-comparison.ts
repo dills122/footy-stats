@@ -3,6 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { ThemeService } from '@app/services/theme.service';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { SeasonReadout } from '@app/components/season-readout/season-readout';
 import { ArchiveLoadState } from '@app/components/archive-load-state/archive-load-state';
 import { ClubPicker } from '@app/components/club-picker/club-picker';
 import { LineChart } from 'echarts/charts';
@@ -132,7 +133,14 @@ echarts.use([
 
 @Component({
   selector: 'app-rivalry-comparison',
-  imports: [CommonModule, RouterLink, NgxEchartsDirective, ArchiveLoadState, ClubPicker],
+  imports: [
+    SeasonReadout,
+    CommonModule,
+    RouterLink,
+    NgxEchartsDirective,
+    ArchiveLoadState,
+    ClubPicker,
+  ],
   providers: [provideEchartsCore({ echarts })],
   templateUrl: './rivalry-comparison.html',
   styleUrl: './rivalry-comparison.scss',
@@ -173,23 +181,36 @@ export class RivalryComparison {
       const query = normalizeClubSearchText(name ?? '');
       return teams.find((team) => normalizeClubSearchText(team.name) === query);
     };
-    const requestedFirst = findClub(params.get('first'));
-    const requestedSecond = findClub(params.get('second'));
+    if (params.has('first') || params.has('second')) {
+      const firstName = params.get('first') ?? '';
+      const secondName = params.get('second') ?? '';
+      const first = findClub(firstName) ?? null;
+      const opponent = findClub(secondName);
+      const duplicate = opponent && !this.isDifferentClub(opponent, first);
+      const second = duplicate ? null : (opponent ?? null);
+      const unavailable = (name: string) =>
+        name.trim() ? 'Club not found. Choose a club from the list.' : 'Choose a club.';
+      return {
+        first,
+        second,
+        firstName,
+        secondName,
+        firstError: first ? '' : unavailable(firstName),
+        secondError: duplicate
+          ? 'Both names refer to the same club. Choose a different club.'
+          : second
+            ? ''
+            : unavailable(secondName),
+      };
+    }
     const presets = this.availablePresets();
     const defaultPreset = presets.find(({ id }) => id === 'north-london') ?? presets[0];
-    const defaultFirst = teams.find(({ id }) => id === defaultPreset?.teamIds[0]);
-    const defaultSecond = teams.find(({ id }) => id === defaultPreset?.teamIds[1]);
-    const first =
-      requestedFirst ??
-      [defaultFirst, ...teams].find(
-        (team) => team && this.isDifferentClub(team, requestedSecond)
-      ) ??
-      null;
+    const first = teams.find(({ id }) => id === defaultPreset?.teamIds[0]) ?? teams[0] ?? null;
     const second =
-      [requestedSecond, defaultSecond, ...teams].find(
-        (team) => team && this.isDifferentClub(team, first)
-      ) ?? null;
-    return { first, second };
+      teams.find(({ id }) => id === defaultPreset?.teamIds[1]) ??
+      teams.find((team) => this.isDifferentClub(team, first)) ??
+      null;
+    return { first, second, firstName: '', secondName: '', firstError: '', secondError: '' };
   });
   activePresetId = computed(() => {
     const { first, second } = this.selectedTeams();
@@ -289,6 +310,38 @@ export class RivalryComparison {
       .sort((a, b) => a.season - b.season)
   );
   sameTierChartRows = computed(() => this.chartRows().filter((row) => row.pointsGap !== null));
+  protected readonly standingReadings = computed(() =>
+    this.chartRows().map(({ season, first, second, relativeStanding }) => {
+      const [higher, lower] = relativeStanding > 0 ? [first, second] : [second, first];
+      const gap = Math.abs(relativeStanding);
+      const detail =
+        first.tier !== second.tier
+          ? `${higher.teamName} finished above ${lower.teamName} (${higher.tierLabel}, ${this.ordinal(higher.position)} vs ${lower.tierLabel}, ${this.ordinal(lower.position)}). Weighted gap ${relativeStanding}.`
+          : gap
+            ? `${higher.teamName} finished ${gap} ${gap === 1 ? 'place' : 'places'} above ${lower.teamName}.`
+            : `${first.teamName} and ${second.teamName} finished level.`;
+      return { season, detail };
+    })
+  );
+  protected readonly pointsReadings = computed(() =>
+    this.sameTierChartRows().map(({ season, first, second, pointsGap }) => {
+      const gap = Math.abs(pointsGap!);
+      const [higher, lower] = pointsGap! > 0 ? [first, second] : [second, first];
+      return {
+        season,
+        detail: gap
+          ? `${higher.teamName} finished ${gap} ${gap === 1 ? 'point' : 'points'} ahead of ${lower.teamName}.`
+          : `${first.teamName} and ${second.teamName} finished level on points.`,
+      };
+    })
+  );
+  protected readonly tierReadings = computed(() =>
+    this.chartRows().map(({ season, first, second }) => ({
+      season,
+      detail: `${first.teamName} (${first.tierLabel}) · ${second.teamName} (${second.tierLabel})`,
+    }))
+  );
+
   relativeStandingChartOptions = computed<EChartsCoreOption>(() => {
     const rows = this.chartRows();
     return this.lineChartOptions({
@@ -323,8 +376,7 @@ export class RivalryComparison {
     return this.lineChartOptions({
       rows,
       inverseYAxis: true,
-      yAxisName: 'Tier',
-      yAxisFormatter: (value) => this.tierLabel(`tier${Math.round(value)}`),
+      yAxisFormatter: (value) => `Tier ${value}`,
       series: [
         {
           name: selected.first?.name ?? 'First club',
@@ -359,17 +411,24 @@ export class RivalryComparison {
   }
 
   private selectPair(first: Team | null | undefined, second: Team | null | undefined) {
-    if (!first || !second || !this.isDifferentClub(first, second)) return;
+    if (first && !this.isDifferentClub(first, second)) return;
 
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { first: first.name, second: second.name },
+      queryParams: {
+        first: first?.name ?? this.selectedTeams().firstName,
+        second: second?.name ?? this.selectedTeams().secondName,
+      },
       queryParamsHandling: 'merge',
     });
   }
 
   private isDifferentClub(team: Team, other: Team | null | undefined): boolean {
-    return !other || !getClubIdentityNames(team.name).includes(other.name);
+    return (
+      !other ||
+      (!getClubIdentityNames(team.name).includes(other.name) &&
+        !team.clubIds.some((id) => other.clubIds.includes(id)))
+    );
   }
 
   tierLabel(tier: string): string {
@@ -429,7 +488,7 @@ export class RivalryComparison {
   }: {
     rows: readonly RivalrySeasonRow[];
     series: { name: string; data: number[]; color: string }[];
-    yAxisName: string;
+    yAxisName?: string;
     inverseYAxis?: boolean;
     yAxisFormatter?: (value: number) => string;
   }): EChartsCoreOption {
@@ -464,6 +523,7 @@ export class RivalryComparison {
       },
       tooltip: {
         trigger: 'axis',
+        showContent: false,
         axisPointer: { type: 'line' },
         backgroundColor: 'rgba(7, 10, 19, 0.94)',
         borderColor: 'rgba(148, 163, 184, 0.28)',
@@ -489,6 +549,11 @@ export class RivalryComparison {
         name: yAxisName,
         inverse: inverseYAxis,
         minInterval: 1,
+        ...(inverseYAxis && {
+          min: 1,
+          max: Math.max(2, ...series.flatMap((item) => item.data)),
+          interval: 1,
+        }),
         nameTextStyle: {
           color: this.themeService.chartPalette().text,
           fontSize: 11,

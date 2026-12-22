@@ -10,15 +10,21 @@ Running site: [FootyStats](https://footy.dsteele.dev/)
 - Historical standings by season and competition. On mobile, open **Show presets** for shortcuts
   and **Season overview** for the summary. Report issues from **Table tools** and include the
   club for a row-specific issue. The page URL remembers the selected table.
-- Search the club directory by name, with optional letter and category filters.
-- Club overview pages with season history, movement, and performance milestones. On mobile, use
-  **Flag club data** and enter the season to report an issue with a recent record.
+- Search from the home page or club directory by name or nickname, including Spurs and Man Utd.
+  Use the directory’s letter and category filters to narrow the results.
+- Club overview pages with season history, movement, and performance milestones. Open
+  **Tools** and choose **Flag club data** and enter the season to report an issue with a recent record.
 - League/tier overview pages with movement leaders, close seasons, notable marks, and churn.
-- Deep-stat views for clubs and tiers.
+- Club and league profiles offer exports under **Tools**. Their deep stats pages also offer
+  **Print** in the same menu.
+- League system history includes links to the tables for each era. Share the page URL to
+  reopen the selected era.
 - Movement explorer presets for comparing club paths through the pyramid, with a **Season data**
   view for the chart records.
 - Rivalry comparisons with searchable club pickers, a scorecard, and expandable shared season
   records. Share the page URL to reopen the same pair.
+- On interactive charts, tap a year or choose a season below the chart. **View season data**
+  moves focus to the matching record.
 - Print-friendly table, club, league, and deep-stat views.
 - In-app data issue reporting for specific pages, clubs, seasons, or tables.
 
@@ -27,7 +33,8 @@ Running site: [FootyStats](https://footy.dsteele.dev/)
 The app ships with JSON data in `src/assets`, then checks
 [`footy-data-kit`](https://github.com/dills122/footy-data-kit) releases for newer archive data.
 
-When newer data is available, the app can refresh the archive in the browser:
+Archive notices appear above the footer. When newer data is available, **Refresh data**
+installs it in the browser.
 
 - release metadata is read from GitHub's API;
 - data files are downloaded from tagged `raw.githubusercontent.com` URLs;
@@ -39,6 +46,11 @@ When newer data is available, the app can refresh the archive in the browser:
 
 This keeps the site static-host friendly while still allowing newer verified data to be used
 without redeploying the app.
+
+The Pages build writes profile and deep stats entry points for bundled clubs and previously
+shared club paths. It also writes the app shell as `404.html` so newer links can open the
+app even when the host returns a 404 status. If the active archive lacks a matching club,
+the page offers a directory search.
 
 Shipped data is also refreshed by the `Data Update` GitHub Actions workflow. It runs on
 Monday and Thursday, can be started manually, and opens or updates a review PR when

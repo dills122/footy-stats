@@ -12,24 +12,15 @@
   gap: 20px;
 }
 
-.profile-top-actions,
-.profile-action-links,
 .panel-head,
 .churn-table a {
   display: flex;
   align-items: center;
 }
 
-.profile-top-actions,
 .panel-head {
   justify-content: space-between;
   gap: 14px;
-}
-
-.profile-action-links {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 .back-link {
@@ -239,15 +230,10 @@
 }
 
 @media (max-width: 880px) {
-  .profile-top-actions,
   .panel-head,
   .churn-table a {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .profile-action-links {
-    justify-content: flex-start;
   }
 
   .stat-grid,
@@ -276,10 +262,6 @@
 @media print {
   .deep-stats {
     gap: 6pt;
-  }
-
-  .profile-top-actions {
-    display: none;
   }
 
   .deep-grid,

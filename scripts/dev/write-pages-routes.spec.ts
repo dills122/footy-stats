@@ -23,6 +23,7 @@ describe('GitHub Pages route entry points', () => {
     writeFileSync(join(output, 'assets', 'club-metadata.json'), '{"clubs":{"aston villa":{}}}');
     execFileSync(process.execPath, [script, output]);
 
+    expect(readFileSync(join(output, '404.html'), 'utf8')).toBe(shell);
     for (const directory of [
       'tables',
       'system',
@@ -31,6 +32,9 @@ describe('GitHub Pages route entry points', () => {
       'teams',
       'teams/aston villa',
       'teams/aston villa/deep-stats',
+      'teams/aylesbury united',
+      'teams/bangor city',
+      'teams/bromsgrove rovers/deep-stats',
       'leagues/tier7',
       'leagues/tier7/deep-stats',
     ]) {

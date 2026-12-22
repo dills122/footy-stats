@@ -60,7 +60,7 @@
     <section class="club-picker app-panel">
       <div class="picker-head">
         <h2>Clubs</h2>
-        <span>{{ selectedTeamIds().length }}/{{ maxSelectedTeams }} selected</span>
+        <span role="status">{{ selectedTeamIds().length }}/{{ maxSelectedTeams }} selected</span>
       </div>
       <div class="quick-pick-block">
         <div class="quick-pick-shell">
@@ -120,7 +120,9 @@
         <span class="field-label">Search clubs</span>
         <input
           type="text"
+          #clubSearch
           placeholder="Start typing a club name"
+          (keydown.arrowdown)="focusResult($event, 0, clubSearch)"
           [value]="clubSearchTerm()"
           (input)="onClubSearchInput($any($event.target).value)"
           [disabled]="selectedTeamIds().length >= maxSelectedTeams"
@@ -128,15 +130,21 @@
       </label>
       @if (hasClubSearchTerm()) {
       <div class="search-results">
-        @for (team of filteredTeamOptions(); track team.id) {
+        @for (team of filteredTeamOptions(); track team.id; let i = $index) {
         <button
+          #clubResult
           class="team-option"
           type="button"
-          (click)="addTeam(team.id)"
+          (keydown.arrowdown)="focusResult($event, i + 1, clubSearch)"
+          (keydown.arrowup)="focusResult($event, i - 1, clubSearch)"
+          (keydown.escape)="clubSearch.focus()"
+          (click)="addTeam(team.id); $event.detail === 0 && clubSearch.focus()"
           [disabled]="selectedTeamIds().length >= maxSelectedTeams"
         >
           {{ team.name }}
         </button>
+        } @empty {
+        <span role="status">No matching clubs available to add.</span>
         }
       </div>
       } @if (selectedTeamIds().length) {
@@ -234,6 +242,9 @@
             === 1 ? 'season' : 'seasons' }} / {{ selectedTeamIds().length }} {{
             selectedTeamIds().length === 1 ? 'club' : 'clubs' }}
           </p>
+          @if (sharedPaths().length) {
+          <p>{{ sharedPaths().join(' ') }}</p>
+          }
         </div>
       </section>
 
@@ -258,10 +269,18 @@
       class="movement-chart"
       [style.height.px]="movementChartHeight()"
       [options]="chartOptions()"
+      (chartInit)="movement.bindChart($event)"
       [autoResize]="true"
       role="img"
       aria-label="Club movement by tier over time. Open Season data for the underlying records."
     ></div>
+    <app-season-readout
+      #movement
+      chartName="Movement"
+      [readings]="readings()"
+      [rows]="seasonData"
+      (openRows)="seasonDataOpen.set(true); seasonData.open = true"
+    />
     <div class="chart-context-clubs" role="group" aria-label="Selected clubs">
       @for (team of selectedTeams(); track team.id) {
       <span class="chart-context-club" [class.is-focused]="focusedTeamId() === team.id">
@@ -299,6 +318,7 @@
     <details
       class="app-disclosure movement-data"
       #seasonData
+      tabindex="-1"
       (toggle)="seasonDataOpen.set(seasonData.open)"
     >
       <summary>Season data</summary>
@@ -314,7 +334,7 @@
         </thead>
         <tbody>
           @for (point of series.points; track $index) {
-          <tr>
+          <tr [attr.data-season]="point.season" tabindex="-1">
             <th scope="row">{{ point.season }}</th>
             <td>{{ competitionName(point) }}</td>
             <td>

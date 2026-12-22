@@ -15,6 +15,7 @@ import {
   type TeamDirectoryItem,
 } from '@app/types';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
+import { normalizeClubSearch } from '@app/utils/club-search';
 import { normalizeClubSearchText } from '@app/utils/club-aliases';
 
 @Component({
@@ -96,7 +97,7 @@ export class Teams {
   });
   searchQuery = computed(() => this.queryParamMap().get('q') ?? '');
   matchingTeams = computed(() => {
-    const query = normalizeClubSearchText(this.searchQuery());
+    const query = normalizeClubSearch(this.searchQuery());
     return query
       ? this.teams().filter((team) => normalizeClubSearchText(team.name).includes(query))
       : this.teams();
@@ -112,7 +113,7 @@ export class Teams {
     );
   });
   exportSummary = computed<ExportSummary>(() => ({
-    page: 'Teams Archive',
+    page: 'Clubs',
     filter: this.selectedFilter(),
     letter: this.selectedLetter() || 'all',
     ...(this.searchQuery().trim() ? { search: this.searchQuery().trim() } : {}),

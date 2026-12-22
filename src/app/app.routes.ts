@@ -15,7 +15,7 @@ export const routes: Routes = [
   { path: 'tables', component: LeagueTableHistoric, title: 'League Tables | FootyStats' },
   { path: 'system', component: LeagueSystemHistory, title: 'League System History | FootyStats' },
   { path: 'movement', component: MovementExplorer, title: 'Club Movement Explorer | FootyStats' },
-  { path: 'rivalries', component: RivalryComparison, title: 'Club Comparisons | FootyStats' },
+  { path: 'rivalries', component: RivalryComparison, title: 'Compare clubs | FootyStats' },
   {
     path: 'leagues/:tier/deep-stats',
     component: LeagueDeepStats,
@@ -28,7 +28,7 @@ export const routes: Routes = [
     title: 'Club Deep Stats | FootyStats',
   },
   { path: 'teams/:clubId', component: TeamOverview, title: 'Club Profile | FootyStats' },
-  { path: 'teams', component: Teams, title: 'Club Directory | FootyStats' },
+  { path: 'teams', component: Teams, title: 'Clubs | FootyStats' },
   //   { path: 'matches', component: MatchesComponent },
   //   { path: 'rankings', component: RankingsComponent },
 

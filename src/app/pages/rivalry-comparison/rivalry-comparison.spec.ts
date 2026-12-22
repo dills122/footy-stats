@@ -1,3 +1,4 @@
+import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
@@ -55,16 +56,18 @@ describe('RivalryComparison', () => {
     }).compileComponents();
 
     store = TestBed.inject(LeagueStore);
-    store.hydrate(rivalryFixture(), (teamName: string) => `${teamName.toLowerCase()} id`);
+    store.hydrate(rivalryFixture(), (teamName: string) =>
+      teamName.startsWith('Birmingham') ? 'birmingham-city' : `${teamName.toLowerCase()} id`
+    );
     fixture = TestBed.createComponent(RivalryComparison);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
 
-  it('renders the rivalry workbench with shared season rows', () => {
+  it('renders the club comparison with shared season rows', () => {
     const element: HTMLElement = fixture.nativeElement;
 
-    expect(element.textContent).toContain('Rivalry Comparison');
+    expect(element.querySelector('h1')?.textContent).toBe('Compare clubs');
     expect(element.textContent).toContain('Known Rivalries');
     expect(component.availablePresets().map((preset) => preset.id)).toContain('north-london');
     expect(component.activePresetId()).toBe('north-london');
@@ -115,6 +118,8 @@ describe('RivalryComparison', () => {
       ],
     });
     expect(component.tierPathChartOptions()).toMatchObject({
+      tooltip: { showContent: false },
+      yAxis: { min: 1, max: 2, interval: 1, inverse: true },
       series: [
         {
           name: 'Arsenal',
@@ -128,6 +133,88 @@ describe('RivalryComparison', () => {
         },
       ],
     });
+  });
+
+  it.each([
+    ['Arsenal', 'NotAClub', 'Club not found'],
+    ['Arsenal', 'Arsenal', 'same club'],
+    ['Birmingham', 'Birmingham City', 'same club'],
+    ['Arsenal', 'Woolwich Arsenal', 'same club'],
+    ['Woolwich Arsenal', 'Arsenal', 'same club'],
+    ['Missing', 'Charlie City', 'Club not found'],
+    ['Arsenal', '', 'Choose a club'],
+  ])('preserves %s and %s without silently comparing another pair', (first, second, reason) => {
+    params.next(convertToParamMap({ first, second }));
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const fields = element.querySelectorAll<HTMLInputElement>('app-club-picker input');
+    expect([fields[0].value, fields[1].value]).toEqual([first, second]);
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain(reason);
+    expect(element.querySelector('.score-grid')).toBeNull();
+    expect(element.querySelector('.rivalry-chart')).toBeNull();
+    expect(component.comparisonRows()).toEqual([]);
+  });
+
+  it('lets either unknown club be corrected independently', () => {
+    params.next(convertToParamMap({ first: 'Unknown', second: 'Missing' }));
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    component.selectFirstClub(store.getTeams().find(({ name }) => name === 'Arsenal')!);
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: { first: 'Arsenal', second: 'Missing' },
+      })
+    );
+    params.next(convertToParamMap({ first: 'Arsenal', second: 'Missing' }));
+    component.selectSecondClub(store.getTeams().find(({ name }) => name === 'Tottenham Hotspur')!);
+    expect(navigate).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: { first: 'Arsenal', second: 'Tottenham Hotspur' },
+      })
+    );
+  });
+
+  it('reports the selected leader and margin for keyboard and chart selections', () => {
+    const element: HTMLElement = fixture.nativeElement;
+    const readings = element.querySelectorAll('app-season-readout p');
+    expect(readings[0].textContent).toContain(
+      '2022/23 · Tottenham Hotspur finished 1 place above Arsenal'
+    );
+    expect(readings[1].textContent).toContain(
+      '2022/23 · Tottenham Hotspur finished 4 points ahead of Arsenal'
+    );
+    expect(readings[2].textContent).toContain(
+      '2022/23 · Arsenal (Tier 1) · Tottenham Hotspur (Tier 1)'
+    );
+    const select = element.querySelector<HTMLSelectElement>('app-season-readout select')!;
+    select.selectedIndex = 1;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(readings[0].textContent).toContain('2021/22 · Tottenham Hotspur finished above Arsenal');
+    expect(readings[0].textContent).toContain('Weighted gap -98');
+    const on = jest.fn();
+    const dispatchAction = jest.fn();
+    fixture.debugElement
+      .query(By.css('.rivalry-chart'))
+      .triggerEventHandler('chartInit', { on, dispatchAction });
+    expect(on).toHaveBeenCalledWith('updateAxisPointer', expect.any(Function));
+    on.mock.calls[0][1]({ axesInfo: [{ axisDim: 'x', value: 0 }] });
+    fixture.detectChanges();
+    expect(select.value).toBe('2020');
+    expect(readings[0].textContent).toContain(
+      '2020/21 · Arsenal finished 1 place above Tottenham Hotspur'
+    );
+    expect(dispatchAction).not.toHaveBeenCalled();
+    select.selectedIndex = 2;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(dispatchAction).toHaveBeenCalledWith({
+      type: 'updateAxisPointer',
+      seriesIndex: 0,
+      dataIndex: 2,
+    });
+    expect(readings[0].textContent).toContain('2022/23 · Tottenham Hotspur');
   });
 
   it('writes club names to the URL and restores differently linked pairs', () => {
@@ -158,6 +245,8 @@ describe('RivalryComparison', () => {
 function rivalryFixture() {
   return {
     seasons: {
+      1910: { tier1: [row('Woolwich Arsenal', 2, 40), row('Birmingham', 3, 38)] },
+      1950: { tier1: [row('Birmingham City', 5, 40)] },
       2020: {
         tier1: [row('Arsenal', 1, 82), row('Tottenham Hotspur', 2, 80)],
       },

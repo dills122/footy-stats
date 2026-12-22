@@ -11,40 +11,17 @@
     </a>
 
     <nav class="nav-links" aria-label="Primary">
+      @for (item of navigation; track item.path) {
       <a
         mat-button
-        routerLink="/"
+        [routerLink]="item.path"
         routerLinkActive="is-active"
         ariaCurrentWhenActive="page"
-        [routerLinkActiveOptions]="{ exact: true }"
+        [routerLinkActiveOptions]="{ exact: item.path === '/' }"
       >
-        Archive
+        {{ item.label }}
       </a>
-      <a mat-button routerLink="/tables" routerLinkActive="is-active" ariaCurrentWhenActive="page">
-        Tables
-      </a>
-      <a mat-button routerLink="/system" routerLinkActive="is-active" ariaCurrentWhenActive="page">
-        System
-      </a>
-      <a
-        mat-button
-        routerLink="/movement"
-        routerLinkActive="is-active"
-        ariaCurrentWhenActive="page"
-      >
-        Movement
-      </a>
-      <a
-        mat-button
-        routerLink="/rivalries"
-        routerLinkActive="is-active"
-        ariaCurrentWhenActive="page"
-      >
-        Rivalries
-      </a>
-      <a mat-button routerLink="/teams" routerLinkActive="is-active" ariaCurrentWhenActive="page">
-        Clubs
-      </a>
+      }
     </nav>
 
     <label class="theme-switcher">
@@ -79,55 +56,17 @@
       [overlapTrigger]="false"
       class="mobile-nav-menu"
     >
+      @for (item of navigation; track item.path) {
       <a
         mat-menu-item
-        routerLink="/"
+        [routerLink]="item.path"
         routerLinkActive="is-active"
         ariaCurrentWhenActive="page"
-        [routerLinkActiveOptions]="{ exact: true }"
+        [routerLinkActiveOptions]="{ exact: item.path === '/' }"
       >
-        Archive
+        {{ item.label }}
       </a>
-      <a
-        mat-menu-item
-        routerLink="/tables"
-        routerLinkActive="is-active"
-        ariaCurrentWhenActive="page"
-      >
-        Tables
-      </a>
-      <a
-        mat-menu-item
-        routerLink="/system"
-        routerLinkActive="is-active"
-        ariaCurrentWhenActive="page"
-      >
-        System
-      </a>
-      <a
-        mat-menu-item
-        routerLink="/movement"
-        routerLinkActive="is-active"
-        ariaCurrentWhenActive="page"
-      >
-        Movement
-      </a>
-      <a
-        mat-menu-item
-        routerLink="/rivalries"
-        routerLinkActive="is-active"
-        ariaCurrentWhenActive="page"
-      >
-        Rivalries
-      </a>
-      <a
-        mat-menu-item
-        routerLink="/teams"
-        routerLinkActive="is-active"
-        ariaCurrentWhenActive="page"
-      >
-        Clubs
-      </a>
+      }
     </mat-menu>
   </div>
 </mat-toolbar>

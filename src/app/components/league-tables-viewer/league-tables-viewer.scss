@@ -33,6 +33,7 @@
 }
 
 .record-selection {
+  overflow-wrap: anywhere;
   min-height: 1.15rem;
   margin: 0 0 8px;
   color: var(--app-text-muted);
@@ -239,9 +240,17 @@
   color: var(--app-text-muted);
 }
 
-.data-notice strong {
+.data-notice strong,
+.data-notice h2 {
   color: var(--app-text-strong);
   font-size: 0.96rem;
+}
+
+.unavailable-table a {
+  justify-self: start;
+  padding-block: 8px;
+  color: var(--app-accent-hover);
+  text-decoration: underline;
 }
 
 .data-notice p {
@@ -280,7 +289,6 @@ app-season-summary-card {
 
 .table-result-shell {
   min-height: clamp(520px, 68vh, 820px);
-  scroll-margin-top: 96px;
   display: block;
   min-width: 0;
 }
@@ -461,6 +469,14 @@ app-season-summary-card {
 }
 
 @media (max-width: 520px) {
+  .record-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :host ::ng-deep .field .mat-mdc-select-min-line {
+    white-space: normal;
+  }
+
   .control-action {
     min-height: 44px;
   }

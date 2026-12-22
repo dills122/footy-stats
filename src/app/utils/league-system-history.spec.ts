@@ -19,6 +19,7 @@ describe('league system history', () => {
   it('maps key seasons to the correct football tier era', () => {
     expect(leagueSystemEraForSeason(1888).id).toBe('founding-league');
     expect(leagueSystemEraForSeason(1892).id).toBe('two-division-league');
+    expect(leagueSystemEraForSeason(1920).id).toBe('third-division');
     expect(leagueSystemEraForSeason(1921).id).toBe('regional-third');
     expect(leagueSystemEraForSeason(1958).id).toBe('four-division-league');
     expect(leagueSystemEraForSeason(1992).id).toBe('premier-league-split');

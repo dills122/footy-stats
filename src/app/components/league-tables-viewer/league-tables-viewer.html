@@ -4,8 +4,10 @@
       <div class="record-header-copy app-page-header-copy">
         <h1 class="app-page-title">League Tables</h1>
         <p class="record-selection">
-          @if (selectedYear() && currentCompetitionName()) { {{ selectedYear() }} {{
-          currentCompetitionName() }} } @else { &nbsp; }
+          @if (tableControlsReady()) { {{ selectedSeasonLabel() }} {{ currentCompetitionName() }}
+          @if (selectedYear() === years()[0]) {
+          <span>· Latest archived season</span>
+          } } @else if (unavailableTable(); as missing) { {{ missing.selection }} } @else { &nbsp; }
         </p>
         <p class="app-page-lede">
           Read preserved season standings with wins, draws, losses, scoring record, goal difference,
@@ -17,13 +19,13 @@
         <app-data-export-menu
           menuLabel="Table tools"
           reportLabel="Report table issue"
-          [title]="'League table ' + selectedYear() + ' ' + currentCompetitionName()"
+          [title]="'League table ' + selectedSeasonLabel() + ' ' + currentCompetitionName()"
           [filename]="exportFilename()"
           [summary]="exportSummary()"
           [rows]="exportRows()"
           [reportContext]="dataIssueContext()"
         />
-        } @else if (loadStatus() !== 'error') {
+        } @else if (loadStatus() !== 'error' && !unavailableTable()) {
         <span class="report-action-placeholder" aria-hidden="true"></span>
         }
       </div>
@@ -31,6 +33,17 @@
 
     @if (loadStatus() === 'error') {
     <app-archive-load-state />
+    } @else if (unavailableTable(); as missing) {
+    <section class="data-notice unavailable-table">
+      <h2>Table unavailable</h2>
+      <p role="status">{{ missing.reason }}</p>
+      <p>Open an available table</p>
+      @for (table of missing.alternatives; track table.season) {
+      <a [routerLink]="['/tables']" [queryParams]="{ season: table.season, tier: table.tier }">
+        {{ formatSeason(table.season) }} {{ table.competition }}
+      </a>
+      }
+    </section>
     } @else if (loadStatus() === 'loaded' && !tableControlsReady()) {
     <p role="status">No league tables are available in this archive.</p>
     } @else {
@@ -42,7 +55,7 @@
           <mat-icon matPrefix>calendar_today</mat-icon>
           <mat-select [value]="selectedYear()" (selectionChange)="onYearChange($event.value)">
             @for (year of years(); track year) {
-            <mat-option [value]="year">{{ year }}</mat-option>
+            <mat-option [value]="year">{{ formatSeason(year) }}</mat-option>
             } @empty {
             <mat-option disabled>No Seasons Available</mat-option>
             }
@@ -117,7 +130,7 @@
           (click)="applyPreset(preset)"
         >
           <span>{{ preset.label }}</span>
-          <small>{{ preset.season }} / {{ preset.detail }}</small>
+          <small>{{ formatSeason(preset.season) }} · {{ preset.detail }}</small>
         </button>
         }
       </div>

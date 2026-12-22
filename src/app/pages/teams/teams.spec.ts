@@ -121,6 +121,26 @@ describe('Teams', () => {
     });
   });
 
+  it.each([
+    ['Man Utd', 'Manchester United'],
+    ['man city', 'Manchester City'],
+    ['Spurs', 'Tottenham Hotspur'],
+  ])('finds %s by nickname without changing the displayed name', (q, expected) => {
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: {
+        2025: {
+          tier1: [
+            { team: 'Manchester United' },
+            { team: 'Manchester City' },
+            { team: 'Tottenham Hotspur' },
+          ],
+        },
+      },
+    });
+    params.next(convertToParamMap({ q }));
+    expect(component.matchingTeams().map((team) => team.name)).toEqual([expected]);
+  });
+
   it('combines a linked name search with category and letter filters for display and export', () => {
     TestBed.inject(LeagueStore).hydrate({
       seasons: {
