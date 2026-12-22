@@ -7,6 +7,8 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { RouterModule } from '@angular/router';
 import { ThemeService } from '../../services/theme.service';
 
+import { archiveNavigation } from '../../navigation';
+
 @Component({
   selector: 'app-main-toolbar',
   imports: [
@@ -21,5 +23,6 @@ import { ThemeService } from '../../services/theme.service';
   styleUrl: './main-toolbar.scss',
 })
 export class MainToolbar {
+  protected readonly navigation = archiveNavigation;
   protected readonly themeService = inject(ThemeService);
 }

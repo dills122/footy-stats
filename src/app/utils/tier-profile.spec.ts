@@ -10,6 +10,31 @@ describe('buildTierProfileData', () => {
     5: { id: 5, name: 'Echo Rovers', clubIds: ['echo rovers'] },
   };
 
+  it.each([
+    [2025, 'tier5', 'tier6', 'tier7'],
+    [1921, 'tier2', 'tier3', 'tier4'],
+    [1979, 'tier5', 'tier6-northern-premier', 'tier6-southern-midland'],
+  ] as const)(
+    'counts parallel promotions into the parent and keeps races distinct in %i',
+    (year, parent, a, b) => {
+      const entries = [
+        row(year, parent, 5, 1, 90, 80, 30, false, false),
+        row(year, a, 1, 1, 74, 80, 30, false, true),
+        row(year, a, 2, 2, 72, 70, 35, false, false),
+        row(year, b, 3, 1, 86, 80, 30, false, true),
+        row(year, b, 4, 2, 85, 70, 35, false, false),
+      ];
+      const profile = (tier: string) => buildTierProfileData(entries, tier, (id) => teams[id]);
+      expect(profile(parent).promotionInCount).toBe(2);
+      expect(profile(parent).closePromotionRaces).toMatchObject([
+        { tier: b, gap: 1, primaryName: 'Charlie City' },
+        { tier: a, gap: 2, primaryName: 'Alpha FC' },
+      ]);
+      expect(profile(a).promotionInCount).toBe(0);
+      expect(profile(b).promotionInCount).toBe(0);
+    }
+  );
+
   it('counts promotions into the target tier from the tier below', () => {
     const profile = buildTierProfileData(fixtureEntries(), 'tier1', (teamId) => teams[teamId]);
 

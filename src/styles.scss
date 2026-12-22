@@ -183,8 +183,6 @@ $light-theme: m3-theme.$light-theme;
   --app-menu-bg: #182a23;
 }
 
-@import url('https://fonts.googleapis.com/icon?family=Material+Icons|Material+Symbols+Outlined');
-
 *,
 *::before,
 *::after {
@@ -193,8 +191,16 @@ $light-theme: m3-theme.$light-theme;
 
 html {
   min-height: 100%;
+  --app-toolbar-height: 65px;
+  scroll-padding-top: calc(var(--app-toolbar-height) + 8px);
   scroll-behavior: smooth;
   overflow-x: clip;
+}
+
+@media (max-width: 599px) {
+  html {
+    --app-toolbar-height: 57px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -531,6 +537,22 @@ h1[tabindex]:focus-visible,
   border-radius: 8px;
 }
 
+.profile-top-actions,
+.profile-action-links {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+
+.profile-top-actions {
+  justify-content: space-between;
+}
+
+.profile-action-links {
+  flex-wrap: wrap;
+}
+
 @media print {
   @page {
     margin: 0.25in;
@@ -578,8 +600,10 @@ h1[tabindex]:focus-visible,
   }
 
   .app-header,
+  app-data-update-banner,
   .app-footer,
   .profile-top-actions,
+  .profile-action-links,
   .record-control-row,
   .record-header-action,
   .preset-panel,

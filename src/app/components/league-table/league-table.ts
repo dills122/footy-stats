@@ -14,6 +14,7 @@ import type { DataIssueReportContext } from '@app/utils/data-issue-report';
 })
 export class LeagueTableComponent {
   @Input() leagueTable: LeagueTableView[] = [];
+  protected expandedRow: LeagueTableView | null = null;
 
   private store = inject(LeagueStore);
 
@@ -29,7 +30,20 @@ export class LeagueTableComponent {
     'goalDifference',
     'points',
     'report',
+    'details',
   ];
+
+  protected revealKeyboardFocus(event: FocusEvent) {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return;
+
+    // Browsers can leave the second line of a wrapped club name below the viewport.
+    target.scrollIntoView({
+      block: target === event.currentTarget ? 'start' : 'nearest',
+      inline: 'nearest',
+      behavior: 'instant',
+    });
+  }
 
   get sortedTable(): LeagueTableView[] {
     return [...this.leagueTable].sort(

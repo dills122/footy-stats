@@ -1,5 +1,14 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, effect, HostListener, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  HostListener,
+  inject,
+  signal,
+  viewChildren,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { LineChart } from 'echarts/charts';
 import {
@@ -16,18 +25,22 @@ import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { SeasonReadout } from '@app/components/season-readout/season-readout';
 import { ArchiveLoadState } from '@app/components/archive-load-state/archive-load-state';
 import { DataExportMenu } from '@app/components/data-export-menu/data-export-menu';
 import { AppTheme, ThemeService } from '@app/services/theme.service';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
+import { competitionLevel } from '@app/utils/competition-level';
 import { buildClubIdentityTeamIndex } from '@app/utils/club-aliases';
+import { normalizeClubSearch } from '@app/utils/club-search';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
 import { getWartimeSuspensionRanges } from '@app/utils/wartime-suspensions';
 
 interface TeamSeriesPoint {
   season: number;
   tier: number;
+  competition: string;
   wasPromoted: boolean;
   wasRelegated: boolean;
 }
@@ -175,16 +188,6 @@ const MOVEMENT_CHART_THEME: Record<
     zoomDataLine: '#9eaea2',
     zoomDataArea: 'rgba(158, 174, 162, 0.16)',
   },
-};
-
-const TIER_LABELS: Record<number, string> = {
-  1: 'Premier League',
-  2: 'Championship',
-  3: 'League One',
-  4: 'League Two',
-  5: 'National League',
-  6: 'National League North',
-  7: 'National League South',
 };
 
 const MOVEMENT_CHART_MIN_HEIGHT = 320;
@@ -383,7 +386,14 @@ echarts.use([
 
 @Component({
   selector: 'app-movement-explorer',
-  imports: [CommonModule, RouterLink, NgxEchartsDirective, DataExportMenu, ArchiveLoadState],
+  imports: [
+    SeasonReadout,
+    CommonModule,
+    RouterLink,
+    NgxEchartsDirective,
+    DataExportMenu,
+    ArchiveLoadState,
+  ],
   templateUrl: './movement-explorer.html',
   styleUrl: './movement-explorer.scss',
   providers: [provideEchartsCore({ echarts })],
@@ -407,7 +417,14 @@ export class MovementExplorer {
     { id: 'events', label: 'Events' },
   ];
 
-  selectedTeamIds = signal<number[]>([]);
+  // Numeric team IDs are local to one archive. Keep identity across refreshes and reverts.
+  private readonly requestedNames = signal<string[]>([]);
+  protected readonly legacyLink = signal(false);
+  readonly selectedTeamIds = computed(() => this.getTeamIdsForNames(this.requestedNames()));
+  protected readonly missingTeamNames = computed(() => {
+    const available = new Set(this.teams().map((team) => team.name));
+    return this.requestedNames().filter((name) => !available.has(name));
+  });
   clubSearchTerm = signal<string>('');
   activeClubQuickPick = signal<string>('common');
   quickPickMenuOpen = signal<boolean>(false);
@@ -418,7 +435,10 @@ export class MovementExplorer {
   chartSetupsCollapsed = signal<boolean>(true);
   chartDetailMode = signal<ChartDetailMode>('path');
   activeChartSetupId = signal<string>(DEFAULT_CHART_SETUP_ID);
-  focusedTeamId = signal<number | null>(null);
+  private readonly focusedName = signal<string | null>(null);
+  readonly focusedTeamId = computed(
+    () => this.selectedTeams().find((team) => team.name === this.focusedName())?.id ?? null
+  );
   protected readonly seasonDataOpen = signal(false);
   isCompactViewport = signal<boolean>(this.readIsCompactViewport());
   private applyingUrlState = false;
@@ -451,7 +471,7 @@ export class MovementExplorer {
 
   filteredTeamOptions = computed(() => {
     const selectedIds = new Set(this.selectedTeamIds());
-    const term = this.clubSearchTerm().trim().toLowerCase();
+    const term = normalizeClubSearch(this.clubSearchTerm());
     return this.teams()
       .filter((team) => !selectedIds.has(team.id))
       .filter((team) => !term || team.name.toLowerCase().includes(term))
@@ -569,9 +589,9 @@ export class MovementExplorer {
   });
 
   tierLevels = computed(() => {
-    const availableTierValues = this.entries()
-      .map((entry) => this.tierToNumber(entry.tier))
-      .filter((tier): tier is number => tier !== null);
+    const availableTierValues = this.entries().map((entry) =>
+      competitionLevel(entry.season, entry.tier)
+    );
 
     if (!availableTierValues.length) {
       return [1, 2, 3, 4, 5, 6, 7];
@@ -600,18 +620,14 @@ export class MovementExplorer {
         return;
       }
 
-      const tierNumber = this.tierToNumber(entry.tier);
-      if (!tierNumber) {
-        return;
-      }
-
       if (!dataByTeam.has(selectedTeamId)) {
         dataByTeam.set(selectedTeamId, []);
       }
 
       dataByTeam.get(selectedTeamId)!.push({
         season: entry.season,
-        tier: tierNumber,
+        tier: competitionLevel(entry.season, entry.tier),
+        competition: this.store.getCompetitionName(entry.season, entry.tier),
         wasPromoted: entry.wasPromoted,
         wasRelegated: entry.wasRelegated,
       });
@@ -648,7 +664,7 @@ export class MovementExplorer {
         teamName: series.teamName,
         season: point.season,
         tier: point.tier,
-        tierLabel: this.tierLabel(point.tier),
+        tierLabel: point.competition,
         wasPromoted: point.wasPromoted,
         wasRelegated: point.wasRelegated,
       }))
@@ -663,9 +679,51 @@ export class MovementExplorer {
   }));
   exportFilename = computed(() => `footy-stats-movement-${this.selectedSeasonRangeLabel()}`);
 
-  protected competitionName(point: TeamSeriesPoint): string {
-    return this.store.getCompetitionName(point.season, `tier${point.tier}`);
-  }
+  protected readonly sharedPaths = computed(() => {
+    const groups = new Map<string, TeamSeries[]>();
+    for (const team of this.teamSeries()) {
+      const key = team.points.map(({ season, tier }) => `${season}-${tier}`).join(',');
+      const group = groups.get(key) ?? [];
+      group.push(team);
+      groups.set(key, group);
+    }
+    if (groups.size === this.teamSeries().length) return [];
+
+    const names = new Intl.ListFormat('en');
+    return Array.from(groups.values(), (group) => {
+      const clubs = names.format(group.map((team) => team.teamName));
+      const tiers = Array.from(new Set(group[0].points.map(({ tier }) => tier))).sort(
+        (a, b) => a - b
+      );
+      const levels =
+        tiers.length === 1 ? 'Tier ' + tiers[0] : 'Tiers ' + names.format(tiers.map(String));
+      return group.length > 1
+        ? `${clubs} share one path (${levels}).`
+        : `${clubs} follows a separate path (${levels}).`;
+    });
+  });
+
+  protected readonly readings = computed(() => {
+    const series = this.teamSeries().map((team) => ({
+      name: team.teamName,
+      points: new Map(team.points.map((point) => [point.season, point])),
+    }));
+    return this.selectedRange().map((season) => ({
+      season,
+      detail: series
+        .map(({ name, points }) => {
+          const point = points.get(season);
+          if (!point) return name + ' (no record)';
+          const movement = point.wasPromoted
+            ? ', promoted'
+            : point.wasRelegated
+              ? ', relegated'
+              : '';
+          return `${name} (Tier ${point.tier}${movement}) — ${point.competition}`;
+        })
+        .join(' · '),
+    }));
+  });
 
   chartOptions = computed<EChartsCoreOption>(() => {
     const seasons = this.selectedRange();
@@ -829,6 +887,7 @@ export class MovementExplorer {
       },
       tooltip: {
         trigger: 'axis',
+        showContent: false,
         axisPointer: { type: 'line' },
         backgroundColor: chartTheme.tooltipBackground,
         borderColor: chartTheme.tooltipBorder,
@@ -948,7 +1007,7 @@ export class MovementExplorer {
         return;
       }
 
-      const teams = this.selectedTeamIds().join(',');
+      const teams = this.requestedNames().join(',');
       const start = this.selectedStartSeason();
       const end = this.selectedEndSeason();
       const preset = this.activePreset();
@@ -983,12 +1042,17 @@ export class MovementExplorer {
     });
   }
 
+  setSelectedTeamIds(ids: number[]) {
+    this.legacyLink.set(false);
+    this.requestedNames.set(ids.map((id) => this.store.getTeamNameById(id)));
+  }
+
   addTeam(teamId: number) {
     const selected = this.selectedTeamIds();
     if (selected.includes(teamId) || selected.length >= this.maxSelectedTeams) {
       return;
     }
-    this.selectedTeamIds.set([...selected, teamId]);
+    this.setSelectedTeamIds([...selected, teamId]);
     this.clubSearchTerm.set('');
     this.activeChartSetupId.set('');
   }
@@ -998,21 +1062,31 @@ export class MovementExplorer {
   }
 
   removeTeam(teamId: number) {
-    this.selectedTeamIds.set(this.selectedTeamIds().filter((id) => id !== teamId));
     if (this.focusedTeamId() === teamId) {
-      this.focusedTeamId.set(null);
+      this.focusedName.set(null);
     }
+    this.setSelectedTeamIds(this.selectedTeamIds().filter((id) => id !== teamId));
     this.activeChartSetupId.set('');
   }
 
   clearSelectedTeams() {
-    this.selectedTeamIds.set([]);
-    this.focusedTeamId.set(null);
+    this.setSelectedTeamIds([]);
+    this.focusedName.set(null);
     this.activeChartSetupId.set('');
   }
 
   primaryClubId(team: { clubIds?: string[] }): string | null {
     return team.clubIds?.[0] ?? null;
+  }
+
+  private readonly searchResults = viewChildren<ElementRef<HTMLButtonElement>>('clubResult');
+
+  protected focusResult(event: Event, index: number, search: HTMLInputElement) {
+    const target = index < 0 ? search : this.searchResults()[index]?.nativeElement;
+    if (target) {
+      event.preventDefault();
+      target.focus();
+    }
   }
 
   onClubSearchInput(value: string) {
@@ -1060,7 +1134,9 @@ export class MovementExplorer {
   }
 
   toggleFocusedTeam(teamId: number) {
-    this.focusedTeamId.set(this.focusedTeamId() === teamId ? null : teamId);
+    this.focusedName.set(
+      this.focusedTeamId() === teamId ? null : this.store.getTeamNameById(teamId)
+    );
   }
 
   applyChartSetup(setupId: string) {
@@ -1078,8 +1154,8 @@ export class MovementExplorer {
       this.maxSelectedTeams
     );
 
-    this.selectedTeamIds.set(selectedTeamIds);
-    this.focusedTeamId.set(null);
+    this.setSelectedTeamIds(selectedTeamIds);
+    this.focusedName.set(null);
     this.selectedStartSeason.set(start);
     this.selectedEndSeason.set(end);
     this.activePreset.set(start === min && end === max ? 'all' : '');
@@ -1149,7 +1225,7 @@ export class MovementExplorer {
   }
 
   tierLabel(tier: number): string {
-    return TIER_LABELS[tier] ?? `Tier ${tier}`;
+    return `Tier ${tier}`;
   }
 
   private compactTierLabel(tier: number): string {
@@ -1158,11 +1234,6 @@ export class MovementExplorer {
 
   private readIsCompactViewport(): boolean {
     return typeof window !== 'undefined' && window.matchMedia('(max-width: 560px)').matches;
-  }
-
-  private tierToNumber(tier: string): number | null {
-    const parsed = Number.parseInt(tier.replace('tier', ''), 10);
-    return Number.isNaN(parsed) ? null : parsed;
   }
 
   private applyStateFromQuery(
@@ -1176,14 +1247,6 @@ export class MovementExplorer {
   ) {
     this.applyingUrlState = true;
     try {
-      const validTeamIds = new Set(this.teams().map((team) => team.id));
-      const parsedTeams = (teamsRaw ?? '')
-        .split(',')
-        .map((value) => Number.parseInt(value, 10))
-        .filter((value) => Number.isFinite(value) && validTeamIds.has(value))
-        .slice(0, this.maxSelectedTeams);
-      this.selectedTeamIds.set(hasQueryState ? parsedTeams : this.getDefaultSelectedTeamIds());
-
       const min = this.minSeason();
       const max = this.maxSeason();
       const parsedStart = Number.parseInt(startRaw ?? '', 10);
@@ -1196,7 +1259,7 @@ export class MovementExplorer {
         const defaultStart = Math.max(min, Math.min(defaultSetup.startSeason ?? min, max));
         const defaultEnd = Math.max(defaultStart, Math.min(defaultSetup.endSeason ?? max, max));
 
-        this.selectedTeamIds.set(
+        this.setSelectedTeamIds(
           this.getTeamIdsForNames(defaultSetup.teamNames).slice(0, this.maxSelectedTeams)
         );
         this.selectedStartSeason.set(defaultStart);
@@ -1207,6 +1270,17 @@ export class MovementExplorer {
         this.configCollapsed.set(true);
         return;
       }
+
+      // Older shared links used numeric IDs. Resolve them against the active archive once.
+      const tokens = (teamsRaw ?? '')
+        .split(',')
+        .map((token) => token.trim())
+        .filter(Boolean);
+      this.legacyLink.set(tokens.some((token) => /^\d+$/.test(token)));
+      const names = tokens.map((token) =>
+        /^\d+$/.test(token) ? (this.store.getTeamById(Number(token))?.name ?? token) : token
+      );
+      this.requestedNames.set([...new Set(names)].slice(0, this.maxSelectedTeams));
 
       if (Number.isFinite(parsedStart)) {
         this.selectedStartSeason.set(Math.max(min, Math.min(parsedStart, max)));
@@ -1231,10 +1305,6 @@ export class MovementExplorer {
     } finally {
       this.applyingUrlState = false;
     }
-  }
-
-  private getDefaultSelectedTeamIds(): number[] {
-    return this.getTeamIdsForNames([...DEFAULT_STARTER_TEAM_NAMES]);
   }
 
   private getTeamIdsForNames(teamNames: readonly string[]): number[] {

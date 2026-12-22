@@ -20,17 +20,16 @@
 <section class="deep-stats app-surface app-page-shell">
   <nav class="profile-top-actions" aria-label="League deep stats actions">
     <a class="back-link" [routerLink]="['/leagues', tierId()]">Back to overview</a>
-    <div class="profile-action-links">
-      <app-data-export-menu
-        [title]="'League deep stats ' + tierLabel()"
-        [filename]="exportFilename()"
-        [summary]="exportSummary()"
-        [rows]="exportRows()"
-        [data]="profile()"
-      />
-      <button type="button" mat-button (click)="printPage()">Print</button>
-      <a mat-stroked-button routerLink="/tables">Open tables</a>
-    </div>
+    <app-data-export-menu
+      menuLabel="Tools"
+      [showPrint]="true"
+      (printRequested)="printPage()"
+      [title]="'League deep stats ' + tierLabel()"
+      [filename]="exportFilename()"
+      [summary]="exportSummary()"
+      [rows]="exportRows()"
+      [data]="profile()"
+    />
   </nav>
 
   <header class="profile-header app-page-header">
@@ -38,11 +37,18 @@
       <p class="app-page-eyebrow">Deep Stats</p>
       <h1 class="app-page-title">{{ tierLabel() }}</h1>
       <p class="app-page-lede">
-        Dense archive view across {{ profile()!.seasons.length }} tracked seasons from {{
+        League records across {{ profile()!.seasons.length }} tracked seasons from {{
         seasonRangeLabel() }}.
       </p>
     </div>
   </header>
+  <div class="profile-action-links">
+    @if (latestTable(); as table) {
+    <a mat-stroked-button routerLink="/tables" [queryParams]="table.queryParams">
+      Open {{ table.competition }} table
+    </a>
+    }
+  </div>
 
   <section class="stat-grid" aria-label="Deep league summary">
     <div class="stat-cell">
@@ -55,7 +61,9 @@
     </div>
     <div class="stat-cell">
       <span>Promoted In</span>
-      <strong>{{ profile()!.promotionInCount }}</strong>
+      <strong>
+        {{ profile()!.sourceTiers.length ? profile()!.promotionInCount : 'Untracked' }}
+      </strong>
     </div>
     <div class="stat-cell">
       <span>Relegated Out</span>
@@ -144,6 +152,9 @@
       <div class="leaderboard-grid">
         <section>
           <h3>Promoted into {{ tierLabel() }}</h3>
+          @if (!profile()!.sourceTiers.length) {
+          <p>The archive has no tables for the level below.</p>
+          }
           <div class="rank-list">
             @for (row of leaderRows(profile()!.mostPromotionsIn); track row.key) {
             <div>
@@ -249,13 +260,14 @@
       <section>
         <h3>Promotion races</h3>
         <div class="deep-table">
-          @for (row of raceRows(profile()!.closePromotionRaces); track row.season) {
+          @for (row of raceRows(profile()!.closePromotionRaces); track row.season + row.tier) {
           <div class="race-row">
             <strong>
               <a
                 class="table-row-link"
                 [routerLink]="['/tables']"
-                [queryParams]="sourceTableQueryParams(row.season)"
+                [queryParams]="{season: row.season, tier: row.tier}"
+                [attr.aria-label]="row.season + ' ' + store.getCompetitionName(row.season, row.tier)"
               >
                 {{ row.season }}
               </a>
@@ -366,7 +378,10 @@
       @for (row of topRows(profile()!.churnSeasons, 16); track row.season) {
       <a [routerLink]="['/tables']" [queryParams]="tableQueryParams(row.season)">
         <strong>{{ row.season }}</strong>
-        <span>{{ row.promotedIn }} promoted in</span>
+        <span>
+          {{ profile()!.sourceTiers.length ? row.promotedIn + ' promoted in' : 'Promotions in
+          untracked' }}
+        </span>
         <span>{{ row.relegatedOut }} relegated out</span>
         <em>{{ row.totalMovement }} total</em>
       </a>

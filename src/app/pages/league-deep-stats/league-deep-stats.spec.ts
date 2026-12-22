@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
-import { of } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
 import { LeagueDeepStats } from './league-deep-stats';
 
 jest.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {} }));
@@ -32,8 +32,10 @@ describe('LeagueDeepStats', () => {
   let fixture: ComponentFixture<LeagueDeepStats>;
   let component: LeagueDeepStats;
   let store: InstanceType<typeof LeagueStore>;
+  const tier = new BehaviorSubject(convertToParamMap({ tier: 'tier1' }));
 
   beforeEach(async () => {
+    tier.next(convertToParamMap({ tier: 'tier1' }));
     await TestBed.configureTestingModule({
       imports: [LeagueDeepStats],
       providers: [
@@ -42,7 +44,7 @@ describe('LeagueDeepStats', () => {
         {
           provide: ActivatedRoute,
           useValue: {
-            paramMap: of(convertToParamMap({ tier: 'tier1' })),
+            paramMap: tier.asObservable(),
             snapshot: {
               paramMap: convertToParamMap({ tier: 'tier1' }),
             },
@@ -96,6 +98,18 @@ describe('LeagueDeepStats', () => {
     );
   });
 
+  it.each([
+    ['tier2', 'Championship', '2021'],
+    ['tier7', 'National League South', '2022'],
+  ])('opens the latest archived table for %s', (id, name, year) => {
+    tier.next(convertToParamMap({ tier: id }));
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const link = element.querySelector('.profile-action-links a');
+    expect(link?.textContent?.trim()).toBe(`Open ${name} table`);
+    expect(link?.getAttribute('href')).toBe(`/tables?season=${year}&tier=${id}`);
+  });
+
   it('builds a season competitiveness chart from title and table gaps', () => {
     expect(component.competitivenessChartRows().map((row) => row.season)).toEqual([2020, 2021]);
     expect(component.competitivenessChartOptions()).toMatchObject({
@@ -142,6 +156,9 @@ describe('LeagueDeepStats', () => {
 function deepStatsFixture() {
   return {
     seasons: {
+      2022: {
+        tier7: [row('South FC', 1, 80, 70, 30, false, false)],
+      },
       2020: {
         tier1: [
           row('Alpha FC', 1, 80, 70, 30, false, false),

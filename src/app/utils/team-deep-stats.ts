@@ -71,7 +71,7 @@ export interface TeamDeepStatsData {
 }
 
 type TeamNameLookup = (teamId: number) => string;
-type TierLabelFormatter = (tier: string) => string;
+type TierLabelFormatter = (tier: string, season: number) => string;
 
 export function buildTeamDeepStatsData(
   entries: readonly LeagueTableEntry[],
@@ -160,7 +160,7 @@ function buildTierRows(
 
       return {
         tier,
-        tierLabel: formatTierLabel(tier),
+        tierLabel: formatTierLabel(tier, sorted.at(-1)!.season),
         seasons: tierEntries.length,
         firstSeason: sorted[0].season,
         lastSeason: sorted.at(-1)!.season,
@@ -271,7 +271,7 @@ function seasonRow(
   return {
     season: entry.season,
     tier: entry.tier,
-    tierLabel: formatTierLabel(entry.tier),
+    tierLabel: formatTierLabel(entry.tier, entry.season),
     teamName: getTeamName(entry.teamId),
     clubId: entry.clubId,
     position: entry.pos,
@@ -297,7 +297,7 @@ function recordMark(
   return {
     label,
     value,
-    detail: `${entry.season} / ${formatTierLabel(entry.tier)}`,
+    detail: `${entry.season} / ${formatTierLabel(entry.tier, entry.season)}`,
     season: entry.season,
     tier: entry.tier,
   };

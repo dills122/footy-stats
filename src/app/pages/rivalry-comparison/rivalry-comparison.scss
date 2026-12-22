@@ -125,6 +125,13 @@
   grid-column: 1 / -1;
 }
 
+.chart-note {
+  margin: 0 0 10px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--app-text-subtle);
+}
+
 .rivalry-chart {
   min-height: 270px;
 }
@@ -230,6 +237,7 @@
   text-decoration: none;
 }
 
+small .table-link,
 .table-link:hover,
 .table-link:focus-visible {
   color: var(--app-accent);

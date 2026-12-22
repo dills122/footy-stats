@@ -20,25 +20,14 @@
 <section class="tier-profile app-surface app-page-shell">
   <nav class="profile-top-actions" aria-label="Tier profile actions">
     <a class="back-link" routerLink="/tables">Back to tables</a>
-    <div class="profile-action-links">
-      <app-data-export-menu
-        [title]="'Tier profile ' + tierLabel()"
-        [filename]="exportFilename()"
-        [summary]="exportSummary()"
-        [rows]="exportRows()"
-        [data]="profile()"
-      />
-      <a mat-button [routerLink]="['/leagues', tierId(), 'deep-stats']">Deep stats</a>
-      @if (latestTableQueryParams(); as latestTableParams) {
-      <a mat-stroked-button routerLink="/tables" [queryParams]="latestTableParams">
-        View latest table
-      </a>
-      } @if (upperTierId(); as upperTier) {
-      <a mat-button [routerLink]="['/leagues', upperTier]">Tier above</a>
-      } @if (lowerTierId(); as lowerTier) {
-      <a mat-button [routerLink]="['/leagues', lowerTier]">Tier below</a>
-      }
-    </div>
+    <app-data-export-menu
+      menuLabel="Tools"
+      [title]="'Tier profile ' + tierLabel()"
+      [filename]="exportFilename()"
+      [summary]="exportSummary()"
+      [rows]="exportRows()"
+      [data]="profile()"
+    />
   </nav>
 
   <header class="profile-header app-page-header">
@@ -51,6 +40,24 @@
       </p>
     </div>
   </header>
+  <div class="profile-action-links">
+    <a mat-button [routerLink]="['/leagues', tierId(), 'deep-stats']">{{ deepStatsLabel() }}</a>
+    @if (latestTableQueryParams(); as latestTableParams) {
+    <a mat-stroked-button routerLink="/tables" [queryParams]="latestTableParams">
+      View latest table
+    </a>
+    } @if (upperTierId(); as upperTier) {
+    <a mat-button [routerLink]="['/leagues', upperTier]">
+      {{ regionalPeer() ? 'View National League' : 'Tier above' }}
+    </a>
+    } @if (regionalPeer(); as peer) {
+    <a mat-button [routerLink]="['/leagues', peer.tier]">{{ peer.label }}</a>
+    } @else if (regionalSources().length) { @for (source of regionalSources(); track source.tier) {
+    <a mat-button [routerLink]="['/leagues', source.tier]">{{ source.label }}</a>
+    } } @else if (lowerTierId(); as lowerTier) {
+    <a mat-button [routerLink]="['/leagues', lowerTier]">Tier below</a>
+    }
+  </div>
 
   @if (dataNotices().length) {
   <section class="data-notice-stack" aria-label="Data classification notes">
@@ -82,8 +89,8 @@
     <div class="stat-cell">
       <span>Movement Events</span>
       <strong>
-        {{ profile()!.promotionInCount }} promotions / {{ profile()!.relegationOutCount }}
-        relegations
+        {{ profile()!.sourceTiers.length ? profile()!.promotionInCount + ' promoted in' :
+        'Promotions in untracked' }} / {{ profile()!.relegationOutCount }} relegations
       </strong>
     </div>
   </section>
@@ -362,12 +369,13 @@
           >
             @if (raceRows(profile()!.closePromotionRaces).length) {
             <div class="race-list">
-              @for (row of raceRows(profile()!.closePromotionRaces); track row.season) {
+              @for (row of raceRows(profile()!.closePromotionRaces); track row.season + row.tier) {
               <div class="race-row">
                 <a
                   class="race-season-link"
                   [routerLink]="['/tables']"
-                  [queryParams]="sourceTableQueryParams(row.season)"
+                  [queryParams]="{season: row.season, tier: row.tier}"
+                  [attr.aria-label]="row.season + ' ' + store.getCompetitionName(row.season, row.tier)"
                 >
                   {{ row.season }}
                 </a>
@@ -456,7 +464,10 @@
       @for (row of profile()!.churnSeasons; track row.season) {
       <a [routerLink]="['/tables']" [queryParams]="tableQueryParams(row.season)">
         <strong>{{ row.season }}</strong>
-        <span>{{ row.promotedIn }} promoted in</span>
+        <span>
+          {{ profile()!.sourceTiers.length ? row.promotedIn + ' promoted in' : 'Promotions in
+          untracked' }}
+        </span>
         <span>{{ row.relegatedOut }} relegated out</span>
         <em>{{ row.totalMovement }} total</em>
       </a>

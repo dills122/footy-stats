@@ -67,7 +67,9 @@
         </div>
         <a class="table-link" routerLink="/tables" [queryParams]="tableQueryParams()">
           <mat-icon aria-hidden="true">table_chart</mat-icon>
-          <span>Open tables</span>
+          <span>
+            {{ activeEra().id === 'third-division' ? 'Open Third Division table' : 'Open tables' }}
+          </span>
         </a>
       </div>
       <div class="pyramid" aria-label="Tier structure for selected era">

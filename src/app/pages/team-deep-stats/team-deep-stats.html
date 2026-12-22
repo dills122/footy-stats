@@ -13,24 +13,24 @@
   <div class="empty-state app-panel">
     <p class="app-page-eyebrow">Deep Stats</p>
     <h1>Club not found</h1>
-    <p>The requested club identity is not available in the current metadata release.</p>
+    <p>This archive doesn’t include “{{ clubId() }}”. Try searching for another name.</p>
+    <a mat-button routerLink="/teams" [queryParams]="{ q: clubId() }">Search clubs</a>
   </div>
 </section>
 } @else {
 <section class="deep-stats app-surface app-page-shell">
   <nav class="profile-top-actions" aria-label="Club deep stats actions">
     <a class="back-link" [routerLink]="['/teams', clubId()]">Back to overview</a>
-    <div class="profile-action-links">
-      <app-data-export-menu
-        [title]="'Club deep stats ' + club()!.canonicalName"
-        [filename]="exportFilename()"
-        [summary]="exportSummary()"
-        [rows]="exportRows()"
-        [data]="deepStats()"
-      />
-      <button type="button" mat-button (click)="printPage()">Print</button>
-      <a mat-stroked-button routerLink="/teams">Club index</a>
-    </div>
+    <app-data-export-menu
+      menuLabel="Tools"
+      [showPrint]="true"
+      (printRequested)="printPage()"
+      [title]="'Club deep stats ' + club()!.canonicalName"
+      [filename]="exportFilename()"
+      [summary]="exportSummary()"
+      [rows]="exportRows()"
+      [data]="deepStats()"
+    />
   </nav>
 
   <header class="profile-header app-page-header">
@@ -38,10 +38,13 @@
       <p class="app-page-eyebrow">Deep Stats</p>
       <h1 class="app-page-title">{{ club()!.canonicalName }}</h1>
       <p class="app-page-lede">
-        Dense archive view for {{ deepStats().totals.seasons }} tracked table rows.
+        Season records, milestones and results across {{ deepStats().totals.seasons }} entries.
       </p>
     </div>
   </header>
+  <div class="profile-action-links">
+    <a mat-stroked-button routerLink="/teams">Club index</a>
+  </div>
 
   <section class="stat-grid" aria-label="Deep club summary">
     <div class="stat-cell">
@@ -64,7 +67,7 @@
     </div>
   </section>
 
-  <section class="deep-panel app-panel">
+  <section class="deep-panel app-panel trend-panel">
     <div class="panel-head">
       <h2>Points Trend</h2>
       <div class="chart-tools" aria-label="Points chart mode">
@@ -102,6 +105,9 @@
           <span>{{ mark.label }}</span>
           <strong>{{ mark.value }}</strong>
           <small>{{ mark.detail }}</small>
+          @if (mark.label === 'Best finish') {
+          <small>Ties favour the higher tier, then more points.</small>
+          }
         </a>
         }
       </div>
@@ -126,19 +132,29 @@
 
   <section class="deep-panel app-panel">
     <div class="panel-head">
-      <h2>Tier Breakdown</h2>
-      <span>{{ deepStats().tierRows.length }} tiers</span>
+      <h2>Competition Breakdown</h2>
+      <span>
+        {{ deepStats().tierRows.length }} {{ deepStats().tierRows.length === 1 ? 'competition' :
+        'competitions' }}
+      </span>
     </div>
-    <div class="data-window" role="region" aria-label="Tier breakdown scroll area" tabindex="0">
+    <div
+      class="data-window"
+      role="region"
+      aria-label="Competition breakdown scroll area"
+      tabindex="0"
+    >
       <div class="data-table tier-table" role="table" aria-label="Club tier breakdown">
-        <div class="data-row data-head" role="row">
-          <span role="columnheader">Tier</span>
-          <span role="columnheader">Seasons</span>
-          <span role="columnheader">Range</span>
-          <span role="columnheader">Best</span>
-          <span role="columnheader">Avg Pos</span>
-          <span role="columnheader">Points</span>
-          <span role="columnheader">Moves</span>
+        <div class="print-head" role="rowgroup">
+          <div class="data-row data-head" role="row">
+            <span role="columnheader">Competition</span>
+            <span role="columnheader">Seasons</span>
+            <span role="columnheader">Range</span>
+            <span role="columnheader">Best</span>
+            <span role="columnheader">Avg Pos</span>
+            <span role="columnheader">Points</span>
+            <span role="columnheader">Moves</span>
+          </div>
         </div>
         @for (row of deepStats().tierRows; track row.tier) {
         <div class="data-row" role="row">
@@ -183,17 +199,19 @@
     </div>
     <div class="data-window" role="region" aria-label="Season rows scroll area" tabindex="0">
       <div class="data-table season-table" role="table" aria-label="Club season rows">
-        <div class="data-row data-head" role="row">
-          <span role="columnheader">Season</span>
-          <span role="columnheader">Name</span>
-          <span role="columnheader">Tier</span>
-          <span role="columnheader">Pos</span>
-          <span role="columnheader">P</span>
-          <span role="columnheader">W-D-L</span>
-          <span role="columnheader">GF-GA</span>
-          <span role="columnheader">GD</span>
-          <span role="columnheader">Pts</span>
-          <span role="columnheader">PPG</span>
+        <div class="print-head" role="rowgroup">
+          <div class="data-row data-head" role="row">
+            <span role="columnheader">Season</span>
+            <span role="columnheader">Name</span>
+            <span role="columnheader">Competition</span>
+            <span role="columnheader">Pos</span>
+            <span role="columnheader">P</span>
+            <span role="columnheader">W-D-L</span>
+            <span role="columnheader">GF-GA</span>
+            <span role="columnheader">GD</span>
+            <span role="columnheader">Pts</span>
+            <span role="columnheader">PPG</span>
+          </div>
         </div>
         @for (row of deepStats().seasonRows; track row.season + row.tier + row.teamName) {
         <div class="data-row" role="row">

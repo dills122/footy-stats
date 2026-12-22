@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 
 import { App } from './app';
+import { LeagueStore } from './store/league.store';
 import { DataUpdateService } from './store/services/data-update.service';
 import { DataLoaderService } from './store/services/hydrate-store-json';
 
@@ -56,6 +57,50 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance;
     expect(app).toBeTruthy();
+  });
+
+  it('offers a return to bundled data after reopening a saved archive', () => {
+    const revert = jest.fn();
+    TestBed.overrideProvider(DataUpdateService, {
+      useValue: {
+        updateAvailable: signal(false),
+        hasLocalOverride: signal(true),
+        activeDataInfo: signal({ version: 'v1.5.0' }),
+        checkStatus: signal('idle'),
+        installStatus: signal('idle'),
+        clearLocalOverride: revert,
+        checkForUpdates: checkForUpdatesSpy,
+      },
+    });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const notice: HTMLElement = fixture.nativeElement.querySelector('app-data-update-banner');
+    expect(notice.textContent).toContain('v1.5.0');
+    notice.querySelector('button')!.click();
+    expect(revert).toHaveBeenCalled();
+  });
+
+  it('keeps update failures after the page with archive coverage and a retry', async () => {
+    TestBed.overrideProvider(LeagueStore, { useValue: { getSeasons: () => [2025, 2022] } });
+    TestBed.overrideProvider(DataUpdateService, {
+      useValue: {
+        updateAvailable: signal(false),
+        hasLocalOverride: signal(false),
+        checkStatus: signal('error'),
+        installStatus: signal('idle'),
+        statusMessage: signal('Could not check for updates.'),
+        checkForUpdates: checkForUpdatesSpy,
+      },
+    });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const notice = root.querySelector('main ~ app-data-update-banner')!;
+    expect(notice.textContent?.match(/2025\/26/g)).toHaveLength(1);
+    await fixture.whenStable();
+    checkForUpdatesSpy.mockClear();
+    notice.querySelector('button')!.click();
+    expect(checkForUpdatesSpy).toHaveBeenCalledTimes(1);
   });
 
   it('allows keyboard users to skip directly to the main content', () => {

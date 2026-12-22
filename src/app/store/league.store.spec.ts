@@ -190,6 +190,54 @@ describe('LeagueStore', () => {
     TestBed.resetTestingModule();
   });
 
+  it('keeps parallel divisions separate and preserves legacy links regardless of source order', () => {
+    const division = (divisionKey: string, title: string, team: string) => ({
+      metadata: { divisionKey, title },
+      table: [{ ...rawData.seasons[2020].tier1[0], team }],
+    });
+    const regional = (name: string) => ({
+      table: [],
+      divisions: [
+        division('south', name + ' South', 'Worthing'),
+        division('north', name + ' North', 'Leamington'),
+      ],
+    });
+    store.hydrate(
+      {
+        seasons: {
+          1916: { seasonInfo: { table: [] } },
+          1921: { tier3: regional('Third Division') },
+          1979: {
+            tier6: {
+              table: [],
+              divisions: [
+                division('northern-premier', 'Northern Premier League', 'North'),
+                division('southern-midland', 'Midland Division', 'Midland'),
+                division('southern-southern', 'Southern Division', 'Southern'),
+                division('isthmian-premier', 'Isthmian Premier', 'Isthmian'),
+              ],
+            },
+          },
+          2025: { tier6: regional('National League') },
+        },
+      },
+      (team: string) => team.toLowerCase()
+    );
+    expect(store.getSeasons()).toEqual([1916, 1921, 1979, 2025]);
+    expect(store.getFullTable()).toHaveLength(8);
+    expect(store.getCompetitionName(1921, 'tier3')).toBe('Third Division North');
+    expect(store.getCompetitionName(1921, 'tier4')).toBe('Third Division South');
+    expect(store.getCompetitionName(1979, 'tier6-southern-midland')).toBe('Midland Division');
+    expect(store.getFullTable(1979, 'tier6-isthmian-premier')[0].clubId).toBe('isthmian');
+    expect(store.getFullTable(2025, 'tier6')[0].clubId).toBe('leamington');
+    expect(store.getFullTable(2025, 'tier7')[0].clubId).toBe('worthing');
+    expect(store.getEntriesByClubId('worthing').map((row: { tier: string }) => row.tier)).toEqual([
+      'tier4',
+      'tier7',
+    ]);
+    expect(store.getSeasonTiers().at(-1)).toEqual({ season: 2025, tiers: ['tier6', 'tier7'] });
+  });
+
   it('hydrates state with normalized tables, teams, and seasons', () => {
     expect(store.getSeasons()).toEqual([2020, 2021]);
 

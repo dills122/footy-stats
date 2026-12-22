@@ -1,3 +1,4 @@
+import { formatSeason } from '@app/utils/format-season';
 import { CommonModule } from '@angular/common';
 import {
   AfterViewInit,
@@ -32,6 +33,7 @@ import {
   buildClubDisplayNamePeriods,
   type ClubDisplayNamePeriod,
 } from '@app/utils/club-identity-ranges';
+import { competitionLevel } from '@app/utils/competition-level';
 import { buildClubPerformanceMilestones } from '@app/utils/club-performance-milestones';
 import { buildWikipediaLinks } from '@app/utils/link-builders';
 import { getWartimeSuspensionRanges } from '@app/utils/wartime-suspensions';
@@ -291,7 +293,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     this.entries().map((entry) => ({
       season: entry.season,
       tier: entry.tier,
-      tierLabel: this.tierLabel(entry.tier),
+      tierLabel: this.tierLabel(entry.tier, entry.season),
       teamName: this.leagueStore.getTeamNameById(entry.teamId),
       clubId: entry.clubId,
       position: entry.pos,
@@ -329,7 +331,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       sourcePath: `/teams/${this.clubId()} season ${entry.season}`,
       clubName: entry.teamName || this.club()?.canonicalName || undefined,
       season: entry.season,
-      competition: this.tierLabel(entry.tier),
+      competition: this.tierLabel(entry.tier, entry.season),
     };
   }
 
@@ -351,7 +353,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
   }
 
   private seasonEndLabel(season: number): string {
-    return season === this.latestDataSeason() ? `current (${season})` : season.toString();
+    return formatSeason(season);
   }
 
   private primaryClubSource(): { url: string; label: string; note: string | null } {
@@ -469,7 +471,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     this.entriesAscending().map((entry) => ({
       season: entry.season,
       tier: entry.tier,
-      tierLabel: this.tierLabel(entry.tier),
+      tierLabel: this.tierLabel(entry.tier, entry.season),
       positionLabel: this.ordinal(entry.pos),
       recordLabel: `${entry.won}-${entry.drawn}-${entry.lost}`,
       movementLabel: this.movementLabel(entry),
@@ -519,7 +521,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
         value: milestones.bestTopFlightEntry
           ? this.entryLabel(milestones.bestTopFlightEntry)
           : 'No top-flight data',
-        detail: 'Best recorded finish in the highest available tier.',
+        detail: 'First season the club achieved its best top-flight finish.',
       },
       {
         label: 'Longest top-flight run',
@@ -547,6 +549,17 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       },
     ];
   });
+  private readonly chartSeasons = computed(() => {
+    const entries = this.entriesAscending();
+    if (!entries.length) return [];
+    const firstSeason = entries[0].season;
+    return Array.from(
+      { length: entries.at(-1)!.season - firstSeason + 1 },
+      (_, index) => firstSeason + index
+    );
+  });
+  readonly wartimeRanges = computed(() => getWartimeSuspensionRanges(this.chartSeasons()));
+
   chartOptions = computed<EChartsCoreOption>(() => {
     const entries = this.entriesAscending();
     if (!entries.length) {
@@ -558,20 +571,15 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       };
     }
 
-    const firstSeason = entries[0].season;
-    const lastSeason = entries.at(-1)!.season;
-    const seasons = Array.from(
-      { length: lastSeason - firstSeason + 1 },
-      (_, index) => firstSeason + index
-    );
+    const seasons = this.chartSeasons();
     const entriesBySeason = new Map(entries.map((entry) => [entry.season, entry]));
     const data = seasons.map((season) => {
       const entry = entriesBySeason.get(season);
-      return entry ? this.tierNumber(entry.tier) : null;
+      return entry ? competitionLevel(entry.season, entry.tier) : null;
     });
-    const tierValues = entries.map((entry) => this.tierNumber(entry.tier));
+    const tierValues = entries.map((entry) => competitionLevel(entry.season, entry.tier));
     const isSmallChart = this.historyDisplayMode() === 'small-chart';
-    const wartimeMarkAreas = getWartimeSuspensionRanges(seasons).map((range) => [
+    const wartimeMarkAreas = this.wartimeRanges().map((range) => [
       {
         name: range.label,
         xAxis: String(range.startSeason),
@@ -580,10 +588,8 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
           borderColor: 'rgba(217, 119, 6, 0.28)',
           borderWidth: 1,
         },
-        label: {
-          color: '#fde68a',
-          fontSize: 11,
-        },
+        label: { show: false },
+        emphasis: { label: { show: false } },
       },
       {
         xAxis: String(range.endSeason),
@@ -594,7 +600,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       animation: false,
       backgroundColor: 'transparent',
       grid: {
-        left: isSmallChart ? 96 : 110,
+        left: 54,
         right: 18,
         top: isSmallChart ? 14 : 16,
         bottom: isSmallChart ? 24 : 30,
@@ -602,6 +608,8 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       },
       tooltip: {
         trigger: 'axis',
+        confine: true,
+        extraCssText: 'white-space:normal;max-width:85%;overflow-wrap:anywhere;',
         backgroundColor: 'rgba(7, 10, 19, 0.94)',
         borderColor: 'rgba(148, 163, 184, 0.28)',
         textStyle: {
@@ -626,15 +634,15 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       yAxis: {
         type: 'value',
         inverse: true,
-        min: Math.max(1, Math.min(...tierValues) - 0.25),
-        max: Math.max(...tierValues) + 0.25,
+        min: 1,
+        max: Math.max(2, ...tierValues),
         interval: 1,
         axisLabel: {
           color: this.themeService.chartPalette().text,
           fontSize: isSmallChart ? 10 : 11,
           fontWeight: 700,
           margin: 10,
-          formatter: (value: number) => this.tierLabel(`tier${value}`),
+          formatter: (value: number) => `Tier ${value}`,
         },
         axisLine: { show: false },
         splitLine: {
@@ -669,8 +677,13 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     };
   });
 
-  tierLabel(tier: string): string {
-    return TIER_LABELS[tier] ?? tier;
+  tierLabel(tier: string, season?: number): string {
+    if (season !== undefined) return this.leagueStore.getCompetitionName(season, tier);
+    const latest = this.entries().find((entry) => entry.tier === tier);
+    return (
+      TIER_LABELS[tier] ??
+      (latest ? this.leagueStore.getCompetitionName(latest.season, tier) : tier)
+    );
   }
 
   aliasLetter(alias: string): string {
@@ -687,7 +700,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     if (!entry) {
       return 'No table record';
     }
-    return `${entry.season} / ${this.tierLabel(entry.tier)} / ${this.ordinal(entry.pos)}`;
+    return `${formatSeason(entry.season)} · ${this.tierLabel(entry.tier, entry.season)} · ${this.ordinal(entry.pos)}`;
   }
 
   ordinal(value: number): string {
@@ -759,15 +772,10 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       return `${season}: no table record`;
     }
 
-    return `${season}: ${this.tierLabel(entry.tier)}, ${this.ordinal(entry.pos)}, ${entry.points} pts`;
+    return `${season}: ${this.tierLabel(entry.tier, entry.season)}, ${this.ordinal(entry.pos)}, ${entry.points} pts`;
   }
 
   private tierRank(tier: string): number {
-    const parsed = Number.parseInt(tier.replace('tier', ''), 10);
-    return Number.isFinite(parsed) ? parsed : 99;
-  }
-
-  private tierNumber(tier: string): number {
     const parsed = Number.parseInt(tier.replace('tier', ''), 10);
     return Number.isFinite(parsed) ? parsed : 99;
   }

@@ -1,7 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DataExportMenu } from '@app/components/data-export-menu/data-export-menu';
 import { LeagueStore } from '@app/store/league.store';
 import type { ExportSummary } from '@app/utils/data-export';
@@ -21,9 +22,18 @@ import {
 export class LeagueSystemHistory {
   private store = inject(LeagueStore);
 
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   readonly eras = LEAGUE_SYSTEM_ERAS;
   readonly activeEraId = signal(this.eras.at(-1)?.id ?? '');
   readonly eraSelectorCollapsed = signal(true);
+
+  constructor() {
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const id = params.get('era');
+      this.activeEraId.set(this.eras.find((era) => era.id === id)?.id ?? this.eras.at(-1)!.id);
+    });
+  }
 
   activeEra = computed<LeagueSystemEra>(() => {
     const activeId = this.activeEraId();
@@ -46,7 +56,7 @@ export class LeagueSystemHistory {
         ? Math.max(...seasons)
         : Math.min(...seasons)
       : startSeason;
-    return { season, tier: 'tier1' };
+    return { season, tier: this.activeEra().id === 'third-division' ? 'tier3' : 'tier1' };
   });
   exportSummary = computed<ExportSummary>(() => ({
     page: 'League System History',
@@ -60,6 +70,11 @@ export class LeagueSystemHistory {
     if (this.eras.some((era) => era.id === eraId)) {
       this.activeEraId.set(eraId);
       this.eraSelectorCollapsed.set(true);
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { era: eraId },
+        queryParamsHandling: 'merge',
+      });
     }
   }
 
@@ -68,6 +83,7 @@ export class LeagueSystemHistory {
   }
 
   eraRangeLabel(era: LeagueSystemEra): string {
+    if (era.startSeason === era.endSeason) return era.label;
     return era.endSeason === null
       ? `${era.startSeason}-present`
       : `${era.startSeason}-${era.endSeason}`;
