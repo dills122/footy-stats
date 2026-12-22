@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { convertToParamMap, ActivatedRoute, ParamMap, provideRouter } from '@angular/router';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
 import { TierProfile } from './tier-profile';
 
 describe('TierProfile', () => {
@@ -90,6 +90,21 @@ describe('TierProfile', () => {
     expect(deepStatsLink?.getAttribute('href')).toBe('/leagues/tier1/deep-stats');
   });
 
+  it.each([
+    ['tier6', 'tier7', 'View South'],
+    ['tier7', 'tier6', 'View North'],
+  ])('links %s to its regional peer and the National League', (tier, peer, label) => {
+    paramMap$.next(convertToParamMap({ tier }));
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const nav = element.querySelector('.profile-action-links')!;
+    expect(nav.querySelector('a[href="/leagues/tier5"]')?.textContent).toContain(
+      'View National League'
+    );
+    expect(nav.querySelector(`a[href="/leagues/${peer}"]`)?.textContent).toContain(label);
+    expect(nav.textContent).not.toMatch(/Tier (above|below)/);
+  });
+
   it('collapses secondary close season sections by default', () => {
     const element: HTMLElement = fixture.nativeElement;
     const survivalToggle = Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find(
@@ -116,6 +131,14 @@ describe('TierProfile', () => {
 
     expect(component.profile()?.seasons).toEqual([1975]);
     expect(fixture.nativeElement.textContent).toContain('Showing 1975');
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('h1')?.textContent).toContain('First Division');
+    const link = element.querySelector('a[href="/leagues/tier1/deep-stats"]')!;
+    expect(link.textContent).toContain('All-time deep stats (1975–2021)');
+    queryParamMap$.next(convertToParamMap({ era: 'premier-league' }));
+    fixture.detectChanges();
+    expect(element.querySelector('h1')?.textContent).toContain('Premier League');
+    expect(link.textContent).toContain('All-time deep stats (1975–2021)');
   });
 
   it('shows a targeted data note for regional Third Division seasons', () => {
@@ -158,6 +181,9 @@ function tierProfileFixture() {
         ],
       },
       2021: {
+        tier5: [row('National FC', 1, 84, 74, 35, false, false)],
+        tier6: [row('North FC', 1, 81, 76, 35, false, true)],
+        tier7: [row('South FC', 1, 81, 76, 35, false, true)],
         tier1: [
           row('Bravo Town', 1, 90, 88, 25, false, false),
           row('Alpha FC', 2, 83, 70, 30, false, false),

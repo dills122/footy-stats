@@ -1,5 +1,14 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, effect, HostListener, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  HostListener,
+  inject,
+  signal,
+  viewChildren,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { LineChart } from 'echarts/charts';
 import {
@@ -16,12 +25,14 @@ import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { SeasonReadout } from '@app/components/season-readout/season-readout';
 import { ArchiveLoadState } from '@app/components/archive-load-state/archive-load-state';
 import { DataExportMenu } from '@app/components/data-export-menu/data-export-menu';
 import { AppTheme, ThemeService } from '@app/services/theme.service';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
 import { buildClubIdentityTeamIndex } from '@app/utils/club-aliases';
+import { normalizeClubSearch } from '@app/utils/club-search';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
 import { getWartimeSuspensionRanges } from '@app/utils/wartime-suspensions';
 
@@ -383,7 +394,14 @@ echarts.use([
 
 @Component({
   selector: 'app-movement-explorer',
-  imports: [CommonModule, RouterLink, NgxEchartsDirective, DataExportMenu, ArchiveLoadState],
+  imports: [
+    SeasonReadout,
+    CommonModule,
+    RouterLink,
+    NgxEchartsDirective,
+    DataExportMenu,
+    ArchiveLoadState,
+  ],
   templateUrl: './movement-explorer.html',
   styleUrl: './movement-explorer.scss',
   providers: [provideEchartsCore({ echarts })],
@@ -451,7 +469,7 @@ export class MovementExplorer {
 
   filteredTeamOptions = computed(() => {
     const selectedIds = new Set(this.selectedTeamIds());
-    const term = this.clubSearchTerm().trim().toLowerCase();
+    const term = normalizeClubSearch(this.clubSearchTerm());
     return this.teams()
       .filter((team) => !selectedIds.has(team.id))
       .filter((team) => !term || team.name.toLowerCase().includes(term))
@@ -667,6 +685,52 @@ export class MovementExplorer {
     return this.store.getCompetitionName(point.season, `tier${point.tier}`);
   }
 
+  protected readonly sharedPaths = computed(() => {
+    const groups = new Map<string, TeamSeries[]>();
+    for (const team of this.teamSeries()) {
+      const key = team.points.map(({ season, tier }) => `${season}-${tier}`).join(',');
+      const group = groups.get(key) ?? [];
+      group.push(team);
+      groups.set(key, group);
+    }
+    if (groups.size === this.teamSeries().length) return [];
+
+    const names = new Intl.ListFormat('en');
+    return Array.from(groups.values(), (group) => {
+      const clubs = names.format(group.map((team) => team.teamName));
+      const tiers = Array.from(new Set(group[0].points.map(({ tier }) => tier))).sort(
+        (a, b) => a - b
+      );
+      const levels =
+        tiers.length === 1 ? 'Tier ' + tiers[0] : 'Tiers ' + names.format(tiers.map(String));
+      return group.length > 1
+        ? `${clubs} share one path (${levels}).`
+        : `${clubs} follows a separate path (${levels}).`;
+    });
+  });
+
+  protected readonly readings = computed(() => {
+    const series = this.teamSeries().map((team) => ({
+      name: team.teamName,
+      points: new Map(team.points.map((point) => [point.season, point])),
+    }));
+    return this.selectedRange().map((season) => ({
+      season,
+      detail: series
+        .map(({ name, points }) => {
+          const point = points.get(season);
+          if (!point) return name + ' (no record)';
+          const movement = point.wasPromoted
+            ? ', promoted'
+            : point.wasRelegated
+              ? ', relegated'
+              : '';
+          return name + ' (Tier ' + point.tier + movement + ')';
+        })
+        .join(' · '),
+    }));
+  });
+
   chartOptions = computed<EChartsCoreOption>(() => {
     const seasons = this.selectedRange();
     const tierBounds = this.visibleTierBounds();
@@ -829,6 +893,7 @@ export class MovementExplorer {
       },
       tooltip: {
         trigger: 'axis',
+        showContent: false,
         axisPointer: { type: 'line' },
         backgroundColor: chartTheme.tooltipBackground,
         borderColor: chartTheme.tooltipBorder,
@@ -1013,6 +1078,16 @@ export class MovementExplorer {
 
   primaryClubId(team: { clubIds?: string[] }): string | null {
     return team.clubIds?.[0] ?? null;
+  }
+
+  private readonly searchResults = viewChildren<ElementRef<HTMLButtonElement>>('clubResult');
+
+  protected focusResult(event: Event, index: number, search: HTMLInputElement) {
+    const target = index < 0 ? search : this.searchResults()[index]?.nativeElement;
+    if (target) {
+      event.preventDefault();
+      target.focus();
+    }
   }
 
   onClubSearchInput(value: string) {

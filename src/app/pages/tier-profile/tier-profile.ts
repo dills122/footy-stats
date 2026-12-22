@@ -197,16 +197,39 @@ export class TierProfile {
     return profile.totalRows ? profile : fullProfile;
   });
 
-  tierLabel = computed(() => this.formatTierLabel(this.tierId()));
+  tierLabel = computed(() => {
+    const tier = this.tierId();
+    const seasons = this.profile()?.seasons;
+    if (!seasons?.length || this.selectedEraFilter().id === 'all') {
+      return this.formatTierLabel(tier);
+    }
+    const competition = this.store.getCompetitionName(seasons[0], tier);
+    if (seasons.every((year) => this.store.getCompetitionName(year, tier) === competition)) {
+      return competition;
+    }
+    return tier === 'tier1' ? 'Top flight' : this.fallbackTierLabel(tier);
+  });
+  protected deepStatsLabel = computed(() => {
+    const seasons = this.fullProfile()?.seasons;
+    if (!seasons?.length || this.selectedEraFilter().id === 'all') return 'Deep stats';
+    const range = seasons.length === 1 ? seasons[0] : `${seasons[0]}–${seasons.at(-1)}`;
+    return `All-time deep stats (${range})`;
+  });
   sourceTierLabel = computed(() => {
     const sourceTier = this.adjacentLowerTier(this.tierId());
     return sourceTier ? this.formatTierLabel(sourceTier) : '';
   });
   upperTierId = computed(() => {
-    const tier = this.adjacentUpperTier(this.tierId());
+    const tier = this.regionalPeer() ? 'tier5' : this.adjacentUpperTier(this.tierId());
     return tier && this.hasTier(tier) ? tier : null;
   });
+  protected regionalPeer = computed(() => {
+    if (this.tierId() === 'tier6') return { tier: 'tier7', label: 'View South' };
+    if (this.tierId() === 'tier7') return { tier: 'tier6', label: 'View North' };
+    return null;
+  });
   lowerTierId = computed(() => {
+    if (this.regionalPeer()) return null;
     const tier = this.adjacentLowerTier(this.tierId());
     return tier && this.hasTier(tier) ? tier : null;
   });

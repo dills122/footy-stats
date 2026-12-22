@@ -2,16 +2,14 @@
   <header class="app-page-header">
     <div class="app-page-header-copy">
       <p class="app-page-eyebrow">Rivalry Comparison</p>
-      <h1 class="app-page-title">Club Comparison Workbench</h1>
-      <p class="app-page-lede">
-        Compare shared seasons, table position, and tier standing for two selected clubs.
-      </p>
+      <h1 class="app-page-title">Compare clubs</h1>
+      <p class="app-page-lede">Compare league finishes, points and tiers across shared seasons.</p>
     </div>
   </header>
 
   @if (loadStatus() === 'error' || loadStatus() === 'loading') {
   <app-archive-load-state />
-  } @else if (!selectedTeams().first || !selectedTeams().second) {
+  } @else if (teams().length < 2) {
   <div class="empty-state app-panel">At least two clubs are needed for a rivalry comparison.</div>
   } @else {
   <section class="comparison-controls" aria-label="Rivalry controls">
@@ -20,12 +18,16 @@
         label="First club"
         [clubs]="firstOptions()"
         [selectedClub]="selectedTeams().first"
+        [unresolvedName]="selectedTeams().firstName"
+        [error]="selectedTeams().firstError"
         (clubSelected)="selectFirstClub($event)"
       />
       <app-club-picker
         label="Second club"
         [clubs]="secondOptions()"
         [selectedClub]="selectedTeams().second"
+        [unresolvedName]="selectedTeams().secondName"
+        [error]="selectedTeams().secondError"
         (clubSelected)="selectSecondClub($event)"
       />
     </div>
@@ -70,22 +72,33 @@
       }
     </div>
   </details>
-  }
-
+  } @if (chartRows().length) {
   <section class="chart-grid" aria-label="Rivalry visualizations">
     <section class="rivalry-panel app-panel">
       <div class="panel-head">
         <h2>Relative Standing</h2>
-        <span>higher / lower</span>
       </div>
+      <p class="chart-note">
+        Positive means {{ selectedTeams().first!.name }} finished higher. Negative means {{
+        selectedTeams().second!.name }} finished higher. Each league place counts as one, with 100
+        added per tier of difference.
+      </p>
       <div
         echarts
         class="rivalry-chart"
         role="img"
         [options]="relativeStandingChartOptions()"
         [autoResize]="true"
+        (chartInit)="standing.bindChart($event)"
         aria-label="Relative standing by shared season"
       ></div>
+      <app-season-readout
+        #standing
+        chartName="Relative standing"
+        [readings]="standingReadings()"
+        [rows]="seasonRows"
+        (openRows)="showAllSeasons.set(true)"
+      />
     </section>
 
     <section class="rivalry-panel app-panel">
@@ -94,14 +107,26 @@
         <span>{{ sameTierChartRows().length }} seasons</span>
       </div>
       @if (sameTierChartRows().length) {
+      <p class="chart-note">
+        Positive means {{ selectedTeams().first!.name }} earned more points. Negative means {{
+        selectedTeams().second!.name }} earned more. Zero means equal points.
+      </p>
       <div
         echarts
         class="rivalry-chart"
         role="img"
         [options]="pointsGapChartOptions()"
         [autoResize]="true"
+        (chartInit)="points.bindChart($event)"
         aria-label="Same-tier points gap by season"
       ></div>
+      <app-season-readout
+        #points
+        chartName="Same-tier points gap"
+        [readings]="pointsReadings()"
+        [rows]="seasonRows"
+        (openRows)="showAllSeasons.set(true)"
+      />
       } @else {
       <div class="empty-state">No same-tier shared seasons for this pair.</div>
       }
@@ -118,12 +143,21 @@
         role="img"
         [options]="tierPathChartOptions()"
         [autoResize]="true"
+        (chartInit)="tier.bindChart($event)"
         aria-label="Tier path comparison by shared season"
       ></div>
+      <app-season-readout
+        #tier
+        chartName="Tier path comparison"
+        [readings]="tierReadings()"
+        [rows]="seasonRows"
+        (openRows)="showAllSeasons.set(true)"
+      />
     </section>
   </section>
 
-  <div class="rivalry-grid">
+  }
+  <div #seasonRows tabindex="-1" class="rivalry-grid">
     <section class="rivalry-panel app-panel">
       <div class="panel-head">
         <h2>Shared Season Rows</h2>
@@ -153,7 +187,7 @@
           <span role="columnheader">Leader</span>
         </div>
         @for (row of showAllSeasons() ? comparisonRows() : recentRows(); track row.season) {
-        <div class="comparison-row" role="row">
+        <div class="comparison-row" role="row" [attr.data-season]="row.season" tabindex="-1">
           <span role="cell">
             <a
               class="table-link"

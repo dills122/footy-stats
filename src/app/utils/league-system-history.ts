@@ -70,6 +70,39 @@ export const LEAGUE_SYSTEM_ERAS: readonly LeagueSystemEra[] = [
     archiveNotes: ['Election and test-match context appears in row notes where available.'],
   },
   {
+    id: 'third-division',
+    label: '1920/21',
+    startSeason: 1920,
+    endSeason: 1920,
+    headline: 'The first Third Division',
+    summary: 'The Third Division began as one competition before the regional split.',
+    tiers: [
+      {
+        level: 1,
+        label: 'Level 1',
+        leagues: ['First Division'],
+        tierKeys: ['tier1'],
+        kind: 'single',
+      },
+      {
+        level: 2,
+        label: 'Level 2',
+        leagues: ['Second Division'],
+        tierKeys: ['tier2'],
+        kind: 'single',
+      },
+      {
+        level: 3,
+        label: 'Level 3',
+        leagues: ['Third Division'],
+        tierKeys: ['tier3'],
+        kind: 'single',
+      },
+    ],
+    changes: ['A third level joins the Football League'],
+    archiveNotes: ['The 1920/21 table covers all 22 Third Division clubs.'],
+  },
+  {
     id: 'regional-third',
     label: '1921-1957',
     startSeason: 1921,
@@ -326,13 +359,11 @@ export function seasonCompetitionName(season: number, tier: string, archiveTitle
   if (title && title.toLowerCase() !== 'league tables') return title;
 
   if (season >= 1890 && season <= 1891 && tier === 'tier2') return 'Football Alliance';
-  if (season === 1920 && tier === 'tier3') return 'Third Division';
   if (season >= 2012 && season <= 2014 && tier === 'tier5') return 'Conference Premier';
 
   const era = LEAGUE_SYSTEM_ERAS.find(
     ({ startSeason, endSeason }) =>
-      (season >= startSeason && (endSeason === null || season <= endSeason)) ||
-      (season === 1920 && endSeason === 1919)
+      season >= startSeason && (endSeason === null || season <= endSeason)
   );
   const band = era?.tiers.find(({ tierKeys }) => tierKeys.includes(tier));
   return band?.leagues[band.tierKeys.indexOf(tier)] ?? tier.replace(/^tier(\d+)$/, 'Tier $1');

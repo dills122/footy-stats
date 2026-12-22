@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ArchiveLoadState } from '@app/components/archive-load-state/archive-load-state';
 import { DataExportMenu } from '@app/components/data-export-menu/data-export-menu';
 import { LeagueStore } from '@app/store/league.store';
@@ -12,6 +12,8 @@ import { DataLoaderService } from '@app/store/services/hydrate-store-json';
 import { LeagueTableView } from '@app/types';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
 import type { DataIssueReportContext } from '@app/utils/data-issue-report';
+import { formatSeason } from '@app/utils/format-season';
+import { getWartimeSuspensionLabelForSpan } from '@app/utils/wartime-suspensions';
 import { LeagueTableComponent } from '../league-table/league-table';
 import { SeasonSummaryCardComponent } from '../season-summary-card/season-summary-card';
 
@@ -66,6 +68,7 @@ const TABLE_DATA_NOTICES: TableDataNoticeDefinition[] = [
   imports: [
     MatFormFieldModule,
     MatSelectModule,
+    RouterLink,
     LeagueTableComponent,
     CommonModule,
     MatIconModule,
@@ -75,6 +78,7 @@ const TABLE_DATA_NOTICES: TableDataNoticeDefinition[] = [
   ],
 })
 export class LeagueTablesViewerComponent implements OnDestroy {
+  protected readonly formatSeason = formatSeason;
   store = inject(LeagueStore);
   protected readonly loadStatus = inject(DataLoaderService).loadStatus;
   private route = inject(ActivatedRoute);
@@ -95,17 +99,55 @@ export class LeagueTablesViewerComponent implements OnDestroy {
       .sort((a, b) => b.season - a.season)
   );
   years = computed(() => this.competitionSeasons().map(({ season }) => season));
+  private requestedYear = computed(() => this.queryParamMapSignal().get('season'));
   private selectedSeason = computed(() => {
-    const requested = Number(this.queryParamMapSignal().get('season'));
+    const requested = this.requestedYear();
     const seasons = this.competitionSeasons();
-    return seasons.find(({ season }) => season === requested) ?? seasons[0];
+    return requested === null
+      ? seasons[0]
+      : seasons.find(({ season }) => String(season) === requested);
   });
   selectedYear = computed(() => this.selectedSeason()?.season);
+  protected selectedSeasonLabel = computed(() => {
+    const year = this.selectedYear();
+    return year ? formatSeason(year) : '';
+  });
   leaguesForYear = computed(() => this.selectedSeason()?.tiers ?? []);
   selectedLeague = computed(() => {
     const requested = this.queryParamMapSignal().get('tier');
     const tiers = this.leaguesForYear();
-    return requested && tiers.includes(requested) ? requested : tiers[0];
+    return requested === null ? tiers[0] : tiers.find((tier) => tier === requested);
+  });
+  protected unavailableTable = computed(() => {
+    if (this.tableControlsReady() || !this.years().length) return null;
+
+    const requestedYear = this.requestedYear() ?? String(this.years()[0]);
+    const year = Number(requestedYear);
+    const tier = this.queryParamMapSignal().get('tier') ?? 'tier1';
+    const suspension = Number.isInteger(year) && getWartimeSuspensionLabelForSpan(year, year);
+    const alternatives: { season: number; tier: string; competition: string }[] = [];
+    const addTable = (season: number, tier: string) => {
+      alternatives.push({ season, tier, competition: this.store.getCompetitionName(season, tier) });
+    };
+    const sameYear = this.selectedSeason();
+    if (sameYear) addTable(sameYear.season, sameYear.tiers[0]);
+    const matching = this.competitionSeasons().filter((entry) => entry.tiers.includes(tier));
+    const earlier = matching.find((entry) => entry.season < year);
+    const later = matching.filter((entry) => entry.season > year).at(-1);
+    if (earlier) addTable(earlier.season, tier);
+    if (later) addTable(later.season, tier);
+    if (!alternatives.length) {
+      const latest = this.competitionSeasons()[0];
+      addTable(latest.season, latest.tiers[0]);
+    }
+
+    return {
+      selection: `${requestedYear} · ${tier}`,
+      reason: suspension
+        ? `Official league competition was suspended during the ${suspension}.`
+        : 'The archive has no table for this season and competition.',
+      alternatives,
+    };
   });
   tableRevealActive = signal(false);
   protected readonly compactLayout = globalThis.matchMedia?.('(max-width: 800px)').matches ?? false;
@@ -143,7 +185,7 @@ export class LeagueTablesViewerComponent implements OnDestroy {
     if (!year || !league) return null;
 
     const table = this.store.getFullTable(year, league);
-    if (!table) return null;
+    if (!table.length) return null;
 
     return table.map((entry) => ({
       ...entry,
@@ -175,14 +217,14 @@ export class LeagueTablesViewerComponent implements OnDestroy {
       {
         id: 'latest-top-flight',
         label: 'Latest top flight',
-        detail: 'Current Premier League table',
+        detail: 'Latest archived season',
         season: latestSeason ?? 0,
         tier: 'tier1',
       },
       {
         id: 'latest-championship',
         label: 'Latest Championship',
-        detail: 'Promotion race context',
+        detail: 'Latest archived season',
         season: latestSeason ?? 0,
         tier: 'tier2',
       },

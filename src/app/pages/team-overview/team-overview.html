@@ -19,7 +19,8 @@
   <div class="empty-state app-panel">
     <p class="app-page-eyebrow">Club Profile</p>
     <h1>Club not found</h1>
-    <p>The requested club identity is not available in the current metadata release.</p>
+    <p>This archive doesn’t include “{{ clubId() }}”. Try searching for another name.</p>
+    <a mat-button routerLink="/teams" [queryParams]="{ q: clubId() }">Search clubs</a>
   </div>
 </section>
 } @else {
@@ -28,22 +29,16 @@
     <a class="back-link" routerLink="/teams" [queryParams]="backToTeamsQueryParams()">
       Back to clubs
     </a>
-    <div class="profile-action-links">
-      <app-data-export-menu
-        [title]="'Club profile ' + club()!.canonicalName"
-        [filename]="exportFilename()"
-        [summary]="exportSummary()"
-        [rows]="exportRows()"
-        [data]="exportData()"
-      />
-      <a mat-button [routerLink]="['/teams', clubId(), 'deep-stats']">Deep stats</a>
-      <app-data-issue-report-dialog
-        class="header-report"
-        triggerLabel="Flag club data"
-        triggerStyle="link"
-        [context]="dataIssueContext()"
-      />
-    </div>
+    <app-data-export-menu
+      menuLabel="Tools"
+      [reportContext]="dataIssueContext()"
+      reportLabel="Flag club data"
+      [title]="'Club profile ' + club()!.canonicalName"
+      [filename]="exportFilename()"
+      [summary]="exportSummary()"
+      [rows]="exportRows()"
+      [data]="exportData()"
+    />
   </div>
 
   <header class="profile-header app-page-header">
@@ -67,7 +62,7 @@
       <strong>{{ entryLabel(latestEntry()) }}</strong>
     </div>
     <div class="stat-cell">
-      <span>Best Top-Flight Finish</span>
+      <span>Best top-flight finish · latest</span>
       <strong>
         {{ topTierBestFinish() ? entryLabel(topTierBestFinish()) : 'No top-flight data' }}
       </strong>
@@ -83,6 +78,9 @@
       <strong>{{ teamNames().join(', ') || club()!.canonicalName }}</strong>
     </div>
   </section>
+  <div class="profile-action-links">
+    <a mat-button [routerLink]="['/teams', clubId(), 'deep-stats']">Deep stats</a>
+  </div>
 
   <div class="profile-feature-grid">
     <section
@@ -128,6 +126,13 @@
         role="img"
         aria-label="Club league tier path over time"
       ></div>
+      @if (wartimeRanges().length) {
+      <ul class="war-key" aria-label="League suspensions">
+        @for (range of wartimeRanges(); track range.startSeason) {
+        <li>{{ range.label }} · {{ range.startSeason }}–{{ range.endSeason }}</li>
+        }
+      </ul>
+      }
       <a class="app-club-link" [routerLink]="['/teams', clubId(), 'deep-stats']">
         View season-by-season data
       </a>
@@ -265,7 +270,10 @@
         {
         <div>
           <strong>{{ gap.fromSeason }}-{{ gap.toSeason }}</strong>
-          <span [class.suspension-note]="gap.isOfficialSuspension">{{ gap.reason }}</span>
+          <span [class.suspension-note]="gap.isOfficialSuspension">
+            {{ gap.reason === 'official-competition-paused' ? 'League suspended during the war' :
+            gap.reason }}
+          </span>
         </div>
         }
       </div>

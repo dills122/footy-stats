@@ -30,6 +30,19 @@ describe('DataExportMenu', () => {
     expect(root.querySelector('[role="menuitem"]')).toBeNull();
   });
 
+  it('offers print inside profile tools on pages that support it', () => {
+    const { fixture, root, overlay } = setup('Tools');
+    const print = jest.fn();
+    fixture.componentInstance.printRequested.subscribe(print);
+    fixture.componentRef.setInput('showPrint', true);
+    fixture.detectChanges();
+    root.querySelector('button')!.click();
+    fixture.detectChanges();
+    const items = Array.from(overlay.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+    items.find((item) => item.textContent?.includes('Print'))!.click();
+    expect(print).toHaveBeenCalledTimes(1);
+  });
+
   it('opens a report for the selected table and closes the tools menu', () => {
     const { fixture, root, overlay } = setup('Table tools');
     const context = { pageTitle: 'League Tables', season: 2025, competition: 'Premier League' };

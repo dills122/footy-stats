@@ -12,8 +12,6 @@
   gap: 20px;
 }
 
-.profile-top-actions,
-.profile-action-links,
 .panel-head,
 .chart-tools,
 .movement-list a {
@@ -21,16 +19,9 @@
   align-items: center;
 }
 
-.profile-top-actions,
 .panel-head {
   justify-content: space-between;
   gap: 14px;
-}
-
-.profile-action-links {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 .back-link {
@@ -294,15 +285,10 @@
 }
 
 @media (max-width: 980px) {
-  .profile-top-actions,
   .panel-head,
   .movement-list a {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .profile-action-links {
-    justify-content: flex-start;
   }
 
   .stat-grid,
@@ -358,13 +344,13 @@
   }
 }
 
+.print-head {
+  display: contents;
+}
+
 @media print {
   .deep-stats {
-    gap: 6pt;
-  }
-
-  .profile-top-actions {
-    display: none;
+    display: block;
   }
 
   .deep-grid,
@@ -380,37 +366,42 @@
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
 
-  .data-table {
-    min-width: 0;
-    gap: 0;
-    font-size: 7.2pt;
+  .trend-panel {
+    display: none;
   }
 
   .data-window {
     overflow: visible;
   }
 
-  .points-chart,
-  .chart-tools {
-    display: none;
+  // Native table pagination repeats column names at every page break.
+  .data-table {
+    display: table;
+    width: 100%;
+    min-width: 0;
+    border-collapse: collapse;
+    font-size: 7.2pt;
+  }
+
+  .print-head {
+    display: table-header-group;
+    break-inside: avoid;
+  }
+
+  .data-row {
+    display: table-row;
+    break-inside: avoid;
+  }
+
+  .data-row > span {
+    display: table-cell;
+    padding: 1.8pt;
   }
 
   .data-head {
-    display: grid !important;
-    border-bottom: 1px solid #000000 !important;
-    color: #000000;
+    color: black;
     font-size: 6.5pt;
     letter-spacing: 0;
-  }
-
-  .tier-table .data-row {
-    grid-template-columns: minmax(84pt, 1.2fr) 34pt 58pt 58pt 42pt 42pt 34pt !important;
-  }
-
-  .season-table .data-row {
-    grid-template-columns:
-      34pt minmax(72pt, 1.3fr) minmax(58pt, 0.9fr)
-      28pt 24pt 40pt 38pt 28pt 30pt 30pt !important;
   }
 
   .mark-grid a,

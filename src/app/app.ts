@@ -19,6 +19,8 @@ import { MainToolbar } from './components/main-toolbar/main-toolbar';
 import { DataUpdateService } from './store/services/data-update.service';
 import { DataLoaderService } from './store/services/hydrate-store-json';
 
+import { archiveNavigation } from './navigation';
+
 @Component({
   selector: 'app-root',
   imports: [
@@ -32,6 +34,7 @@ import { DataLoaderService } from './store/services/hydrate-store-json';
   styleUrl: './app.scss',
 })
 export class App implements OnInit {
+  protected readonly navigation = archiveNavigation;
   protected readonly showScrollTop = signal(false);
   protected readonly footerIssueContext = {
     pageTitle: 'FootyStats',

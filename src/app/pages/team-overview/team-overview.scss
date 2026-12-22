@@ -12,21 +12,6 @@
   gap: 20px;
 }
 
-.profile-top-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.profile-action-links {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 .back-link {
   width: fit-content;
   color: var(--app-text-muted);
@@ -556,12 +541,6 @@
 }
 
 @media (max-width: 620px) {
-  .profile-top-actions {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 10px;
-  }
-
   .team-overview {
     gap: 16px;
   }
@@ -690,4 +669,20 @@
   .mobile-recent-facts > :last-child {
     white-space: nowrap;
   }
+}
+
+.war-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--app-text-muted);
+}
+
+.war-key li {
+  border-inline-start: 4px solid var(--app-accent);
+  padding-inline-start: 8px;
 }

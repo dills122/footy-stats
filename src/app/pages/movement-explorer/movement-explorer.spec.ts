@@ -67,6 +67,62 @@ describe('MovementExplorer chart presentation', () => {
     document.documentElement.removeAttribute('data-theme');
   });
 
+  it('reveals overlapping paths and lets keyboard users inspect each season', () => {
+    component.selectedTeamIds.set([1, 2, 3, 4, 5, 6]);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('.chart-context')?.textContent).toContain(
+      'share one path (Tier 1)'
+    );
+    expect(element.querySelector('.chart-context')?.textContent).toContain(
+      'Manchester City follows a separate path (Tiers 1 and 2)'
+    );
+    const select = element.querySelector<HTMLSelectElement>('app-season-readout select')!;
+    expect(select.value).toBe('2025');
+    expect(element.querySelector('app-season-readout p')?.textContent).toContain(
+      'Manchester City (Tier 2)'
+    );
+    select.selectedIndex = 0;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const text = element.querySelector('app-season-readout p')?.textContent;
+    expect(text).toContain('2024/25 · Arsenal (Tier 1)');
+    expect(text).toContain('Manchester City (Tier 1)');
+    expect(text).toContain('Tottenham Hotspur (Tier 1)');
+    expect(component.chartOptions()).toMatchObject({ tooltip: { showContent: false } });
+    const rowFocus = jest.spyOn(HTMLElement.prototype, 'focus');
+    const previousScroll = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = jest.fn();
+    try {
+      element.querySelector<HTMLButtonElement>('app-season-readout button')!.click();
+      fixture.detectChanges();
+      expect(element.querySelector<HTMLDetailsElement>('.movement-data')?.open).toBe(true);
+      expect(rowFocus.mock.instances).toContain(element.querySelector('[data-season="2024"]'));
+    } finally {
+      rowFocus.mockRestore();
+      HTMLElement.prototype.scrollIntoView = previousScroll;
+    }
+  });
+
+  it('takes Down to the matching club button and supports nicknames', () => {
+    component.selectedTeamIds.set([1]);
+    component.configCollapsed.set(false);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const field = element.querySelector<HTMLInputElement>('.search-field input')!;
+    field.value = 'Man City';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    const option = element.querySelector<HTMLButtonElement>('.search-results button')!;
+    expect(document.activeElement).toBe(option);
+    expect(option.textContent).toContain('Manchester City');
+    option.click();
+    fixture.detectChanges();
+    expect(component.selectedTeams().map(({ name }) => name)).toContain('Manchester City');
+    expect(document.activeElement).toBe(field);
+  });
+
   it('keeps dense Terrace comparisons legible and makes inactive clubs distinct', () => {
     component.selectedTeamIds.set([1, 2, 3, 4, 5, 6]);
     component.selectedStartSeason.set(2024);
@@ -126,7 +182,10 @@ function movementFixture() {
         tier1: teams.map((team, index) => row(team, index + 1)),
       },
       2025: {
-        tier1: teams.map((team, index) => row(team, index + 1)),
+        tier1: teams
+          .filter((team) => team !== 'Manchester City')
+          .map((team, index) => row(team, index + 1)),
+        tier2: [row('Manchester City', 1)],
       },
     },
   };

@@ -17,7 +17,42 @@ const tiers = new Set(
   )
 );
 
-for (const clubId of Object.keys(metadata.clubs)) {
+// Preserve URLs already shared from browser-updated archives while the bundled
+// archive lags behind. These paths only serve the shell, never synthetic records.
+const publishedClubPaths = [
+  'aylesbury united',
+  'bangor city',
+  'bromsgrove rovers',
+  'canvey island',
+  'dagenham',
+  'droylsden',
+  'enfield',
+  'farnborough town',
+  'fisher athletic',
+  'frickley athletic',
+  'grays athletic',
+  'hayes',
+  'hayes and yeading united',
+  'hednesford town',
+  'histon',
+  'hyde united',
+  'kingstonian',
+  'leek town',
+  'leigh genesis',
+  'lewes',
+  'margate',
+  'merthyr tydfil',
+  'nuneaton borough',
+  'redbridge forest',
+  'redditch united',
+  'runcorn fc halton',
+  'stafford rangers',
+  'telford united',
+  'trowbridge town',
+  'witton albion',
+  'worcester city',
+];
+for (const clubId of new Set([...Object.keys(metadata.clubs), ...publishedClubPaths])) {
   if (!clubId || clubId === '.' || clubId === '..' || /[/\\]/.test(clubId)) {
     throw new Error(`Invalid club route segment: ${JSON.stringify(clubId)}`);
   }
@@ -34,5 +69,8 @@ for (const route of routes) {
   await mkdir(directory, { recursive: true });
   await copyFile(join(output, 'index.html'), join(directory, 'index.html'));
 }
+
+// A newer browser override can also expose paths unknown at build time.
+await copyFile(join(output, 'index.html'), join(output, '404.html'));
 
 console.log(`Wrote GitHub Pages entry points for ${routes.length} archive routes.`);

@@ -1,12 +1,11 @@
 .home {
   display: grid;
-  gap: clamp(30px, 5vw, 58px);
+  gap: 16px;
   min-width: 0;
 }
 
 .hero {
   padding: clamp(8px, 2vw, 18px) 0 clamp(12px, 3vw, 28px);
-  border-bottom: 1px solid var(--app-border);
   min-width: 0;
 }
 
@@ -24,7 +23,7 @@
   min-width: 0;
 }
 
-.archive-meta span {
+.archive-meta > span {
   display: inline-flex;
   align-items: center;
   gap: 12px;
@@ -39,21 +38,98 @@
 
 .archive-count {
   position: relative;
-  min-width: 4.2ch;
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  border-radius: 7px;
-  padding: 7px 12px 6px;
   display: inline-grid;
-  place-items: center;
-  overflow: hidden;
-  background: rgba(15, 23, 42, 0.08);
-  color: var(--app-text-strong);
+  min-height: 1.5em;
   font-family: var(--app-font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
+}
+
+.ticker {
+  display: flex;
+  gap: 2px;
+}
+
+.wheel {
+  position: relative;
+  width: 0.94em;
+  height: 1.5em;
+  border-radius: 0.15em;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--app-header-bg);
+  color: var(--app-header-text);
+}
+
+.wheel::after {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 1px;
+  background: rgb(0 0 0 / 40%);
+  z-index: 1;
+}
+
+.flap:not(:last-child) {
+  display: none;
+}
+
+.flap::before,
+.flap::after {
+  content: attr(data-face);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--app-header-bg);
+}
+
+.flap::before {
+  clip-path: inset(0 0 50%);
+  background-image: linear-gradient(rgb(255 255 255 / 12%), transparent);
+}
+
+.flap::after {
+  clip-path: inset(50% 0 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wheel {
+    --start: calc(var(--board) * 90ms + var(--wheel) * 55ms);
+  }
+
+  .flap:not(:last-child) {
+    display: inline;
+  }
+
+  // The outgoing top folds away before the next lower half drops into place.
+  .flap::before {
+    z-index: calc(0 - var(--step));
+  }
+
+  .flap:not(:last-child)::before {
+    animation: fold-up 60ms ease-in calc(var(--start) + var(--step) * 120ms) forwards;
+  }
+
+  .flap:not(:first-child)::after {
+    animation: drop-down 60ms ease-out calc(var(--start) + var(--step) * 120ms - 60ms) backwards;
+  }
+}
+
+@keyframes fold-up {
+  to {
+    transform: perspective(5em) rotateX(-90deg);
+  }
+}
+
+@keyframes drop-down {
+  from {
+    transform: perspective(5em) rotateX(90deg);
+  }
 }
 
 .metric-placeholder {
+  width: 3em;
+  border-radius: 0.15em;
   background: transparent;
   color: transparent;
   text-shadow: none;
@@ -93,12 +169,35 @@
 }
 
 .cta-row {
-  margin-top: clamp(24px, 4vw, 40px);
+  margin-top: 24px;
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
 }
 
+.cta-row form {
+  min-width: 0;
+  display: flex;
+  flex: 0 1 460px;
+  gap: 8px;
+}
+
+.cta-row input {
+  min-width: 0;
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid var(--app-text-muted);
+  border-radius: 8px;
+  color: var(--app-text-strong);
+  background: var(--app-surface-solid);
+  font-size: 1rem;
+}
+
+.cta-row input::placeholder {
+  color: var(--app-text-muted);
+}
+
+.cta-row button,
 .cta-row a {
   min-height: 44px;
   border-radius: 8px;
@@ -139,17 +238,12 @@
   font-weight: 650;
 }
 
-.archive-section p:not(.section-kicker) {
-  margin: 12px 0 0;
-  color: var(--app-text-subtle);
-  line-height: 1.55;
-}
-
 .archive-section a {
-  margin-top: 16px;
+  margin-top: 12px;
   display: inline-flex;
-  color: var(--app-text-strong);
-  text-decoration: none;
+  color: var(--app-accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
   font-weight: 650;
 }
 
@@ -184,23 +278,12 @@
     line-height: 1.25;
   }
 
-  .archive-meta span {
+  .archive-meta > span {
     border-top: 1px solid var(--app-border);
     padding-top: 10px;
     display: grid;
     gap: 5px;
     align-items: start;
-  }
-
-  .archive-count {
-    width: fit-content;
-    min-width: 0;
-    border: 0;
-    border-radius: 0;
-    padding: 0;
-    background: transparent;
-    font-family: inherit;
-    letter-spacing: 0;
   }
 
   .archive-meta strong {
