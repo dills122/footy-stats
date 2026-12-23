@@ -99,7 +99,7 @@ export class SeasonReadout {
   readonly rows = input.required<HTMLElement>();
   readonly selectedSeason = input<number | null>(null);
   readonly seasonChange = output<number>();
-  readonly openRows = output<void>();
+  readonly openRows = output<number>();
   private readonly injector = inject(Injector);
   protected readonly formatSeason = formatSeason;
   protected readonly index = linkedSignal(() => {
@@ -111,7 +111,7 @@ export class SeasonReadout {
   protected readonly reading = computed(() => this.readings()[this.index()]);
 
   protected viewRows(season: number) {
-    this.openRows.emit();
+    this.openRows.emit(season);
     afterNextRender(
       () => {
         const target =

@@ -126,6 +126,24 @@ describe('TeamDeepStats', () => {
     expect(counts).toEqual(expect.arrayContaining(['1 competition', '1 marker', '1 row']));
   });
 
+  it.each([
+    [1, '1 pt'],
+    [0, '0 pts'],
+    [21, '21 pts'],
+    [-1, '-1 pt'],
+    [-2, '-2 pts'],
+  ])('formats season outcome total %i as %s', (points, label) => {
+    leagueStore.hydrate(
+      { seasons: { 2021: { tier1: [row('Alpha FC', 20, points, 26, 72, true, false)] } } },
+      () => 'alpha fc'
+    );
+    fixture.detectChanges();
+
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('.movement-list em')?.textContent?.trim()).toBe(label);
+    expect(component.exportRows()[0]['points']).toBe(points);
+  });
+
   it('skips the scroll area and its links without removing them from keyboard navigation', () => {
     const element: HTMLElement = fixture.nativeElement;
     const skip = element.querySelector<HTMLButtonElement>('.skip-season-rows')!;

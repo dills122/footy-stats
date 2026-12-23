@@ -1,5 +1,6 @@
 import { bestRecordedFinish } from '@app/utils/team-deep-stats';
 import { isRelegated, outcomeLabel } from '@app/utils/season-outcome';
+import { formatPoints } from '@app/utils/format-points';
 import { formatSeason } from '@app/utils/format-season';
 import { CommonModule } from '@angular/common';
 import {
@@ -123,6 +124,7 @@ echarts.use([LineChart, GridComponent, TooltipComponent, MarkAreaComponent, Canv
   styleUrl: './team-overview.scss',
 })
 export class TeamOverview implements AfterViewInit, OnDestroy {
+  protected readonly formatPoints = formatPoints;
   protected readonly profileTier = historicalProfileTier;
   private themeService = inject(ThemeService);
   private route = inject(ActivatedRoute);
@@ -701,6 +703,15 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     return this.leagueStore.getCompetitionName(season, tier);
   }
 
+  protected gapReasonLabel(reason: string): string {
+    if (reason === 'official-competition-paused') return 'League suspended during the war';
+    if (reason === 'outside-tracked-coverage') return 'Outside archive coverage';
+    if (reason === 'table-note') return 'Absence recorded in a table note';
+    if (reason === 'season-metadata') return 'Absence recorded in season metadata';
+    if (!/^[a-z]+(?:[-_][a-z]+)+$/.test(reason)) return reason;
+    return reason[0].toUpperCase() + reason.slice(1).replace(/[-_]/g, ' ');
+  }
+
   relationshipLabel(relationship: string, direction: string): string {
     const relationshipLabel = RELATIONSHIP_LABELS[relationship] ?? relationship;
     if (relationship === direction) return relationshipLabel;
@@ -768,7 +779,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       return `${season}: no table record`;
     }
 
-    return `${season}: ${this.tierLabel(entry.tier, entry.season)}, ${this.ordinal(entry.pos)}, ${entry.points} pts`;
+    return `${season}: ${this.tierLabel(entry.tier, entry.season)}, ${this.ordinal(entry.pos)}, ${formatPoints(entry.points)}`;
   }
 
   private tierRank(tier: string): number {

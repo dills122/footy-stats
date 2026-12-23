@@ -4,6 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { convertToParamMap, ActivatedRoute } from '@angular/router';
 import { provideRouter } from '@angular/router';
+import type { ClubMetadataSeasonRange } from '@app/store/club-metadata.models';
 import { DataLoaderService, type DataLoadStatus } from '@app/store/services/hydrate-store-json';
 import { of } from 'rxjs';
 import { TeamOverview } from './team-overview';
@@ -142,10 +143,15 @@ describe('TeamOverview', () => {
     expect(component.backToTeamsQueryParams()).toEqual({ letter: 'A', filter: 'top-flight' });
   });
 
-  function showProfile(seasons = [2025], aliases = ['Alpha FC']) {
+  function showProfile(
+    seasons = [2025],
+    aliases = ['Alpha FC'],
+    absenceExplanations: ClubMetadataSeasonRange[] = []
+  ) {
     component.club = (() => ({
       clubId: 'alpha fc',
       canonicalName: 'Alpha FC',
+      history: { absenceExplanations, lifecycleEvents: [] },
       derived: {
         source: 'football-data-output',
         aliases,
@@ -192,6 +198,47 @@ describe('TeamOverview', () => {
     expect(root.textContent).toContain('2 tracked seasons from 2024 to 2025/26.');
     expect(root.textContent).toContain('2 aliases');
     expect(root.textContent).toContain('0 table rows');
+  });
+
+  it('labels archive gaps without changing descriptive reasons or the exported codes', () => {
+    const gaps = [
+      { fromSeason: 1939, toSeason: 1945, reason: 'official-competition-paused' },
+      { fromSeason: 2017, toSeason: 2017, reason: 'outside-tracked-coverage' },
+      { fromSeason: 2019, toSeason: 2019, reason: 'Club withdrew mid-season' },
+      { fromSeason: 2020, toSeason: 2020, reason: 'season-abandoned' },
+      { fromSeason: 2022, toSeason: 2022, basis: 'table-note' },
+      { fromSeason: 2023, toSeason: 2023, basis: 'season-metadata' },
+    ];
+    showProfile([2025], ['Alpha FC'], gaps);
+    const root: HTMLElement = fixture.nativeElement;
+    expect(
+      Array.from(root.querySelectorAll('.gap-list span'), (span) => span.textContent?.trim())
+    ).toEqual([
+      'League suspended during the war',
+      'Outside archive coverage',
+      'Club withdrew mid-season',
+      'Season abandoned',
+      'Absence recorded in a table note',
+      'Absence recorded in season metadata',
+    ]);
+    expect(component.exportData().gaps[1].reason).toBe('outside-tracked-coverage');
+  });
+
+  it('uses singular points in recent season cards and chart tooltips', () => {
+    component.entries = (() => [
+      { season: 2021, tier: 'tier5', teamId: 1, pos: 23, points: 1 },
+      { season: 2020, tier: 'tier5', teamId: 1, pos: 21, points: 41 },
+    ]) as unknown as typeof component.entries;
+    showProfile([2020, 2021]);
+    const root: HTMLElement = fixture.nativeElement;
+    const cards = root.querySelectorAll('.mobile-recent-facts');
+    expect(cards[0].textContent?.trim()).toMatch(/1 pt$/);
+    expect(cards[1].textContent?.trim()).toMatch(/41 pts$/);
+    const chart = component.chartOptions() as {
+      tooltip: { formatter: (params: { axisValue: string }) => string };
+    };
+    expect(chart.tooltip.formatter({ axisValue: '2021' })).toMatch(/, 1 pt$/);
+    expect(chart.tooltip.formatter({ axisValue: '2020' })).toMatch(/, 41 pts$/);
   });
 
   it('keeps season headers and contextual reporting in both layouts', () => {

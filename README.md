@@ -24,7 +24,9 @@ Running site: [FootyStats](https://footy.dsteele.dev/)
   across archive updates. Links also preserve the selected season and Events mode. Older numeric
   links resolve against the archive in the browser.
 - Rivalry comparisons with searchable club pickers, a scorecard, and expandable shared season
-  records. Share the page URL to reopen the same pair.
+  records. Choose a season and share the page URL to reopen the same pair and chart selection.
+  For example, `/rivalries/?first=Manchester%20United&second=Manchester%20City&chart=points&season=1891`
+  restores 1891 in the points gap chart.
 - On interactive charts, tap a year or choose a season below the chart. **View season data**
   moves focus to the matching record.
 - Print-friendly table, club, league, and deep-stat views.

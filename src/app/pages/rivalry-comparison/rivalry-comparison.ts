@@ -1,9 +1,9 @@
 import { ClubMetadataStore } from '@app/store/club-metadata.store';
-import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { CommonModule, ViewportScroller } from '@angular/common';
+import { Component, computed, ElementRef, inject, linkedSignal } from '@angular/core';
 import { ThemeService } from '@app/services/theme.service';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink, Scroll } from '@angular/router';
 import { SeasonReadout } from '@app/components/season-readout/season-readout';
 import { ArchiveLoadState } from '@app/components/archive-load-state/archive-load-state';
 import { ClubPicker } from '@app/components/club-picker/club-picker';
@@ -24,6 +24,9 @@ import { DataLoaderService } from '@app/store/services/hydrate-store-json';
 import { competitionLevel } from '@app/utils/competition-level';
 import { normalizeClubSearchText } from '@app/utils/club-aliases';
 import { buildClubSelections } from '@app/utils/club-selections';
+import { formatPoints } from '@app/utils/format-points';
+
+type RivalryChart = 'standing' | 'points' | 'tier';
 
 interface RivalryPreset {
   id: string;
@@ -152,13 +155,16 @@ export class RivalryComparison {
   private readonly clubMetadata = inject(ClubMetadataStore);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private readonly seasonNavigation = Symbol('season');
   private queryParams = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
   protected readonly loadStatus = inject(DataLoaderService).loadStatus;
 
   readonly rivalryPresets = RIVALRY_PRESETS;
-  protected readonly showAllSeasons = signal(false);
+  protected readonly formatPoints = formatPoints;
+  private readonly firstName = computed(() => this.queryParams().get('first'));
+  private readonly secondName = computed(() => this.queryParams().get('second'));
 
   private readonly clubIndex = computed(() =>
     buildClubSelections(
@@ -180,14 +186,13 @@ export class RivalryComparison {
   );
   selectedTeams = computed(() => {
     const teams = this.teams();
-    const params = this.queryParams();
     const findClub = (name: string | null) => {
       const query = normalizeClubSearchText(name ?? '');
       return teams.find((team) => normalizeClubSearchText(team.name) === query);
     };
-    if (params.has('first') || params.has('second')) {
-      const firstName = params.get('first') ?? '';
-      const secondName = params.get('second') ?? '';
+    if (this.firstName() !== null || this.secondName() !== null) {
+      const firstName = this.firstName() ?? '';
+      const secondName = this.secondName() ?? '';
       const first = findClub(firstName) ?? null;
       const opponent = findClub(secondName);
       const duplicate = opponent && !this.isDifferentClub(opponent, first);
@@ -215,6 +220,10 @@ export class RivalryComparison {
       teams.find((team) => this.isDifferentClub(team, first)) ??
       null;
     return { first, second, firstName: '', secondName: '', firstError: '', secondError: '' };
+  });
+  protected readonly showAllSeasons = linkedSignal({
+    source: this.selectedTeams,
+    computation: () => false,
   });
   activePresetId = computed(() => {
     const { first, second } = this.selectedTeams();
@@ -396,6 +405,46 @@ export class RivalryComparison {
     });
   });
 
+  constructor() {
+    const viewport = inject(ViewportScroller);
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (!(event instanceof Scroll)) return;
+      const navigation = this.router.lastSuccessfulNavigation;
+      if (
+        navigation?.id !== event.routerEvent.id ||
+        navigation.extras.info !== this.seasonNavigation
+      )
+        return;
+      // Cancel the router's smooth scroll to the top, then finish any interrupted row jump.
+      const position = viewport.getScrollPosition();
+      queueMicrotask(() => {
+        viewport.scrollToPosition(position, { behavior: 'instant' });
+        host.querySelector('[data-season]:focus')?.scrollIntoView({ block: 'center' });
+      });
+    });
+  }
+
+  protected selectedSeason(chart: RivalryChart): number | null {
+    const params = this.queryParams();
+    const season = params.get('season');
+    return params.get('chart') === chart && season && /^\d{4}$/.test(season)
+      ? Number(season)
+      : null;
+  }
+
+  protected selectSeason(chart: RivalryChart, season: number, openRows = false) {
+    if (openRows) this.showAllSeasons.set(true);
+    if (season === this.selectedSeason(chart)) return;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { chart, season },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+      info: this.seasonNavigation,
+    });
+  }
+
   applyPreset(presetId: string) {
     const preset = this.availablePresets().find(({ id }) => id === presetId);
     if (preset) {
@@ -422,6 +471,8 @@ export class RivalryComparison {
       queryParams: {
         first: first?.name ?? this.selectedTeams().firstName,
         second: second?.name ?? this.selectedTeams().secondName,
+        chart: null,
+        season: null,
       },
       queryParamsHandling: 'merge',
     });

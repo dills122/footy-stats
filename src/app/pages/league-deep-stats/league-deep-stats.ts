@@ -4,6 +4,7 @@ import {
   isCompetitionKey,
   historicalProfileTier,
 } from '@app/utils/competition-level';
+import { formatPoints } from '@app/utils/format-points';
 import { CommonModule } from '@angular/common';
 import {
   afterRenderEffect,
@@ -58,6 +59,7 @@ echarts.use([
   styleUrl: './league-deep-stats.scss',
 })
 export class LeagueDeepStats {
+  protected readonly formatPoints = formatPoints;
   private themeService = inject(ThemeService);
   private route = inject(ActivatedRoute);
   protected readonly store = inject(LeagueStore);
