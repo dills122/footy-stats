@@ -22,7 +22,7 @@
             "polyfills": ["zone.js"],
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
-            "assets": ["src/favicon.svg", "src/assets"],
+            "assets": ["src/favicon.svg", "src/share-card.png", "src/assets"],
             "styles": ["node_modules/material-icons/iconfont/filled.css", "src/styles.scss"]
           },
           "configurations": {
@@ -99,7 +99,7 @@
             "polyfills": ["zone.js", "zone.js/testing"],
             "tsConfig": "tsconfig.spec.json",
             "inlineStyleLanguage": "scss",
-            "assets": ["src/favicon.svg", "src/assets"],
+            "assets": ["src/favicon.svg", "src/share-card.png", "src/assets"],
             "styles": ["node_modules/material-icons/iconfont/filled.css", "src/styles.scss"]
           }
         },

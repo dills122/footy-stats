@@ -1,3 +1,5 @@
+import { historicalProfileLabel } from './competition-level';
+import { clubCompetitionGroups } from './club-competition-group';
 import type { LeagueTableEntry } from '@app/store/league.models';
 
 export interface TeamDeepTotals {
@@ -86,7 +88,10 @@ export function buildTeamDeepStatsData(
 
   return {
     totals,
-    recordMarks: buildRecordMarks(entries, formatTierLabel),
+    recordMarks: buildRecordMarks(
+      entries.filter((entry) => entry.played > 0),
+      formatTierLabel
+    ),
     tierRows: buildTierRows(entries, formatTierLabel),
     movementRows: seasonRows.filter((row) => row.movementLabel),
     seasonRows,
@@ -143,9 +148,7 @@ function buildTierRows(
   entries: readonly LeagueTableEntry[],
   formatTierLabel: TierLabelFormatter
 ): TeamDeepTierRow[] {
-  const byTier = new Map<string, LeagueTableEntry[]>();
-  entries.forEach((entry) => byTier.set(entry.tier, [...(byTier.get(entry.tier) ?? []), entry]));
-
+  const byTier = clubCompetitionGroups(entries);
   return Array.from(byTier.entries())
     .map(([tier, tierEntries]) => {
       const sorted = tierEntries.slice().sort((a, b) => a.season - b.season);
@@ -160,7 +163,7 @@ function buildTierRows(
 
       return {
         tier,
-        tierLabel: formatTierLabel(tier, sorted.at(-1)!.season),
+        tierLabel: historicalProfileLabel(tier, formatTierLabel(tier, sorted.at(-1)!.season)),
         seasons: tierEntries.length,
         firstSeason: sorted[0].season,
         lastSeason: sorted.at(-1)!.season,

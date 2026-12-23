@@ -80,13 +80,14 @@ describe('App', () => {
     expect(revert).toHaveBeenCalled();
   });
 
-  it('keeps update failures after the page with archive coverage and a retry', async () => {
+  it('keeps the active version visible and optional checks in closed details', async () => {
     TestBed.overrideProvider(LeagueStore, { useValue: { getSeasons: () => [2025, 2022] } });
     TestBed.overrideProvider(DataUpdateService, {
       useValue: {
         updateAvailable: signal(false),
         hasLocalOverride: signal(false),
         checkStatus: signal('error'),
+        activeDataInfo: signal({ version: 'v1.5.0' }),
         installStatus: signal('idle'),
         statusMessage: signal('Could not check for updates.'),
         checkForUpdates: checkForUpdatesSpy,
@@ -97,6 +98,11 @@ describe('App', () => {
     const root: HTMLElement = fixture.nativeElement;
     const notice = root.querySelector('main ~ app-data-update-banner')!;
     expect(notice.textContent?.match(/2025\/26/g)).toHaveLength(1);
+    const details = notice.querySelector('details')!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain('Could not check for updates.');
+    expect(notice.querySelector('strong')?.textContent).toContain('v1.5.0');
+    details.querySelector('summary')!.click();
     await fixture.whenStable();
     checkForUpdatesSpy.mockClear();
     notice.querySelector('button')!.click();
@@ -120,7 +126,7 @@ describe('App', () => {
     await router.navigateByUrl('/first');
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
-    const input = element.querySelector('main input')!;
+    const input = element.querySelector<HTMLInputElement>('main input')!;
     input.focus();
 
     await router.navigateByUrl('/first?filter=historic');

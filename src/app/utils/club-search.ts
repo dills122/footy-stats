@@ -5,6 +5,9 @@ const nicknames = new Map([
   ['man united', 'manchester united'],
   ['man city', 'manchester city'],
   ['spurs', 'tottenham hotspur'],
+  ['wolves', 'wolverhampton wanderers'],
+  ['gunners', 'arsenal'],
+  ['the gunners', 'arsenal'],
 ]);
 
 /** Search terms only. Keep historical club names and route IDs intact. */

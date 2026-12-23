@@ -32,32 +32,29 @@ export class SeasonSummaryCardComponent implements OnChanges {
   relegatedExpanded = false;
 
   ngOnChanges(): void {
-    if (!this.tableData?.length) return;
-
     this.promotedExpanded = false;
     this.relegatedExpanded = false;
+    // Keep withdrawn clubs in the standings, but don't count them as record holders.
+    const eligible = this.tableData.filter((team) => team.played > 0);
+    this.champion = this.tableEntryReference(eligible.slice().sort((a, b) => a.pos - b.pos)[0]);
+    this.topScoringTeam = this.tableEntryReference(
+      eligible.slice().sort((a, b) => b.goalsFor - a.goalsFor)[0]
+    );
+    this.bestDefense = this.tableEntryReference(
+      eligible.slice().sort((a, b) => a.goalsAgainst - b.goalsAgainst)[0]
+    );
 
-    const tier = this.tableData[0].tier;
-    const season = this.tableData[0].season;
-
-    // Champion = team with highest points
-    const sortedByPoints = [...this.tableData].sort((a, b) => b.points - a.points);
-    this.champion = this.tableEntryReference(sortedByPoints[0]);
-
-    // Top Scoring = most goalsFor
-    const topScorer = [...this.tableData].sort((a, b) => b.goalsFor - a.goalsFor)[0];
-    this.topScoringTeam = this.tableEntryReference(topScorer);
-
-    // Best Defense = fewest goalsAgainst
-    const bestDef = [...this.tableData].sort((a, b) => a.goalsAgainst - b.goalsAgainst)[0];
-    this.bestDefense = this.tableEntryReference(bestDef);
-
-    const totalGoals = this.tableData.reduce((sum, team) => sum + team.goalsFor, 0);
+    const totalGoals = eligible.reduce((sum, team) => sum + team.goalsFor, 0);
     // Each fixture appears in both clubs' played totals.
     const fixtures = this.tableData.reduce((sum, team) => sum + team.played, 0) / 2;
     this.avgGoalsPerGame = fixtures > 0 ? Number((totalGoals / fixtures).toFixed(2)) : undefined;
 
-    // Promotion/Relegation)
+    if (!this.tableData.length) {
+      this.promotedTeams = [];
+      this.relegatedTeams = [];
+      return;
+    }
+    const { season, tier } = this.tableData[0];
     const { promoted, relegated } = this.store.getPromotionRelegationInfo(season, tier);
     this.promotedTeams = promoted.map((team) => ({
       name: team.name,
@@ -92,7 +89,8 @@ export class SeasonSummaryCardComponent implements OnChanges {
     this.relegatedExpanded = !this.relegatedExpanded;
   }
 
-  private tableEntryReference(entry: LeagueTableView): ClubNameReference {
+  private tableEntryReference(entry: LeagueTableView | undefined): ClubNameReference | undefined {
+    if (!entry) return undefined;
     return {
       name: entry.teamName,
       clubId: entry.clubId,

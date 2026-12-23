@@ -1,7 +1,8 @@
 import { effect, inject, Injectable, signal } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterStateSnapshot, TitleStrategy } from '@angular/router';
-import { LeagueTierToStringyPipe } from './pipes/league-tier-to-stringy-pipe';
+import { historicalProfileLabel } from './utils/competition-level';
+import { formatSeason } from './utils/format-season';
 import { LeagueStore } from './store/league.store';
 import { ClubMetadataStore } from './store/club-metadata.store';
 
@@ -10,7 +11,6 @@ export class ArchiveTitleStrategy extends TitleStrategy {
   private readonly title = inject(Title);
   private readonly metadata = inject(ClubMetadataStore);
   private readonly league = inject(LeagueStore);
-  private readonly tiers = new LeagueTierToStringyPipe();
   private readonly current = signal<RouterStateSnapshot | null>(null);
 
   constructor() {
@@ -19,19 +19,37 @@ export class ArchiveTitleStrategy extends TitleStrategy {
     effect(() => {
       const state = this.current();
       if (!state) return;
-      const params = state.root.firstChild?.paramMap;
+      const route = state.root.firstChild;
+      const params = route?.paramMap;
+      const query = state.root.queryParamMap;
       const clubId = params?.get('clubId');
       const tier = params?.get('tier');
-      const name = clubId
+      let name = clubId
         ? this.metadata.clubs()[clubId]?.canonicalName
         : tier && this.competitionTitle(tier);
+      if (
+        tier === 'tier1' &&
+        route?.routeConfig?.path === 'leagues/:tier' &&
+        query.get('era') === 'premier-league'
+      ) {
+        name = 'Premier League';
+      }
+      if (route?.routeConfig?.path === 'tables') {
+        const season = Number(query.get('season'));
+        const requested = query.get('tier');
+        if (season && requested && this.league.getFullTable(season, requested).length) {
+          name = formatSeason(season) + ' ' + this.league.getCompetitionName(season, requested);
+        }
+      }
       const page = this.buildTitle(state) ?? 'FootyStats';
       this.title.setTitle(name ? `${name} · ${page}` : page);
     });
   }
 
   private competitionTitle(tier: string) {
-    if (!tier.includes('-')) return this.tiers.transform(tier);
+    if (!tier.includes('-')) {
+      return /^tier[1-7]$/.test(tier) ? historicalProfileLabel(tier, tier) : null;
+    }
     const latest = this.league
       .getSeasonTiers()
       .filter((row) => row.tiers.includes(tier))

@@ -1,15 +1,21 @@
-import { isCompetitionKey } from '@app/utils/competition-level';
+import {
+  divisionSeasonLabel,
+  historicalProfileLabel,
+  isCompetitionKey,
+  historicalProfileTier,
+  regionalThirdDivision,
+} from '@app/utils/competition-level';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { DataExportMenu } from '@app/components/data-export-menu/data-export-menu';
-import { LeagueTierToStringyPipe } from '@app/pipes/league-tier-to-stringy-pipe';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
 import {
   buildTierProfileData,
+  leadingRows,
   type TierClubTotal,
   type TierDominanceRun,
   type TierRaceRow,
@@ -89,14 +95,14 @@ const ERA_FILTERS: EraFilter[] = [
 const TIER_DATA_NOTICES: TierDataNoticeDefinition[] = [
   {
     id: 'third-division-regional',
-    tiers: ['tier3', 'tier4'],
+    tiers: ['tier3'],
     ranges: [
       { start: 1921, end: 1938 },
       { start: 1946, end: 1957 },
     ],
     title: 'Regional Third Division data',
     detail:
-      'From 1921-22 through 1957-58, the Football League Third Division was split into North and South. These archive slots use tier3 for Third Division North and tier4 for Third Division South, but both represent pyramid level 3. True level 4 begins in 1958-59 with the Fourth Division.',
+      'From 1921-22 through 1957-58, the Football League Third Division was split into North and South. Both divisions count towards third-tier records. Races compare clubs within each division. The Fourth Division began in 1958-59.',
   },
   {
     id: 'national-league-regional',
@@ -111,7 +117,6 @@ const TIER_DATA_NOTICES: TierDataNoticeDefinition[] = [
 @Component({
   selector: 'app-tier-profile',
   imports: [CommonModule, MatButtonModule, RouterLink, DataExportMenu],
-  providers: [LeagueTierToStringyPipe],
   templateUrl: './tier-profile.html',
   styleUrl: './tier-profile.scss',
 })
@@ -119,7 +124,6 @@ export class TierProfile {
   private route = inject(ActivatedRoute);
   protected readonly store = inject(LeagueStore);
   private dataLoader = inject(DataLoaderService);
-  private tierLabelPipe = inject(LeagueTierToStringyPipe);
   private paramMap = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
   });
@@ -201,14 +205,19 @@ export class TierProfile {
   tierLabel = computed(() => {
     const tier = this.tierId();
     const seasons = this.profile()?.seasons;
-    if (!seasons?.length || this.selectedEraFilter().id === 'all') {
+    if (this.selectedEraFilter().id === 'premier-league') return 'Premier League';
+    if (
+      !seasons?.length ||
+      this.selectedEraFilter().id === 'all' ||
+      (tier === 'tier3' && seasons.some(regionalThirdDivision))
+    ) {
       return this.formatTierLabel(tier);
     }
     const competition = this.store.getCompetitionName(seasons[0], tier);
     if (seasons.every((year) => this.store.getCompetitionName(year, tier) === competition)) {
       return competition;
     }
-    return tier === 'tier1' ? 'Top flight' : this.fallbackTierLabel(tier);
+    return this.formatTierLabel(tier);
   });
   protected deepStatsLabel = computed(() => {
     const seasons = this.fullProfile()?.seasons;
@@ -222,7 +231,10 @@ export class TierProfile {
     return profile.sourceTiers.length > 1
       ? 'All divisions at the level below'
       : profile.sourceTiers.length
-        ? this.store.getCompetitionName(profile.latestSeason, profile.sourceTiers[0])
+        ? historicalProfileLabel(
+            historicalProfileTier(profile.latestSeason, profile.sourceTiers[0]),
+            this.store.getCompetitionName(profile.latestSeason, profile.sourceTiers[0])
+          )
         : '';
   });
   upperTierId = computed(() => {
@@ -240,7 +252,10 @@ export class TierProfile {
     const season = profile.latestSeason;
     return profile.sourceTiers
       .filter((tier) => this.store.getFullTable(season, tier).length)
-      .map((tier) => ({ tier, label: this.store.getCompetitionName(season, tier) }));
+      .map((tier) => ({
+        tier,
+        label: historicalProfileLabel(tier, this.store.getCompetitionName(season, tier)),
+      }));
   });
   lowerTierId = computed(() => {
     if (this.regionalPeer() || this.tierId().includes('-')) return null;
@@ -283,10 +298,10 @@ export class TierProfile {
 
     const rows: ExportRow[] = [];
     const addClubTotals = (section: string, totals: readonly TierClubTotal[]) => {
-      totals.forEach((row, index) =>
+      totals.forEach((row) =>
         rows.push({
           section,
-          rank: index + 1,
+          rank: totals.findIndex((other) => other.count === row.count) + 1,
           name: row.name,
           clubId: row.clubId,
           count: row.count,
@@ -295,10 +310,10 @@ export class TierProfile {
       );
     };
     const addRuns = (section: string, runs: readonly TierDominanceRun[]) => {
-      runs.forEach((row, index) =>
+      runs.forEach((row) =>
         rows.push({
           section,
-          rank: index + 1,
+          rank: runs.findIndex((other) => other.count === row.count) + 1,
           name: row.name,
           clubId: row.clubId,
           count: row.count,
@@ -340,6 +355,7 @@ export class TierProfile {
       rows.push({
         section: 'Notable seasons',
         season: row.season,
+        competition: this.store.getCompetitionName(row.season, row.tier),
         label: row.label,
         value: row.value,
         teamName: row.teamName,
@@ -377,25 +393,17 @@ export class TierProfile {
     return first === latest ? String(first) : `${first}-${latest}`;
   }
 
-  tableQueryParams(season: number): { season: number; tier: string } {
-    return {
-      season,
-      tier: this.tierId(),
-    };
-  }
+  protected readonly seasonLabel = divisionSeasonLabel;
 
   latestTableQueryParams(): { season: number; tier: string } | null {
-    const latestSeason = this.profile()?.latestSeason;
-    return latestSeason
-      ? {
-          season: latestSeason,
-          tier: this.tierId(),
-        }
+    const profile = this.profile();
+    return profile?.latestSeason
+      ? { season: profile.latestSeason, tier: profile.latestTier }
       : null;
   }
 
   movementRows(rows: TierClubTotal[]): TierClubTotal[] {
-    return rows.slice(0, 6);
+    return leadingRows(rows, 6);
   }
 
   raceRows(rows: TierRaceRow[]): TierRaceRow[] {
@@ -413,20 +421,33 @@ export class TierProfile {
     }));
   }
 
-  runRows(rows: TierDominanceRun[]): TierDominanceRun[] {
-    return rows.slice(0, 5);
-  }
-
-  topRow<T>(rows: readonly T[]): T | null {
-    return rows[0] ?? null;
-  }
-
-  previewNames(rows: readonly { name: string }[]): string {
-    return rows
-      .slice(1, 3)
-      .map((row) => row.name)
-      .join(' / ');
-  }
+  protected dominanceCards = computed(() => {
+    const profile = this.profile();
+    if (!profile) return [];
+    const card = (title: string, label: string, rows: readonly TierClubTotal[]) => {
+      const leaders = rows.filter((row) => row.count === rows[0].count);
+      const next = rows.slice(leaders.length, leaders.length + 2);
+      return {
+        title,
+        label,
+        leaders,
+        sharedDetail: leaders.every((row) => row.detail === leaders[0].detail)
+          ? leaders[0]?.detail
+          : null,
+        nextNames: next.map((row) => row.name).join(' / '),
+      };
+    };
+    return [
+      card('Most titles', 'Most titles in this tier', profile.mostTitles),
+      card(
+        'Top-three finishes',
+        'Most top-three finishes in this tier',
+        profile.mostTopThreeFinishes
+      ),
+      card('Longest stay', 'Longest continuous stay in this tier', profile.longestStays),
+      card('Active stay', 'Longest active stay in this tier', profile.longestActiveStays),
+    ];
+  });
 
   eraQueryParams(filterId: string): { era: string | null } {
     return {
@@ -449,13 +470,9 @@ export class TierProfile {
 
   private formatTierLabel(tier: string): string {
     const season = this.profile()?.latestSeason;
-    if (tier.includes('-') && season) return this.store.getCompetitionName(season, tier);
-    return this.tierLabelPipe.transform(tier) || this.fallbackTierLabel(tier);
-  }
-
-  private fallbackTierLabel(tier: string): string {
-    const parsed = Number.parseInt(tier.replace('tier', ''), 10);
-    return Number.isFinite(parsed) ? `Tier ${parsed}` : 'Unknown tier';
+    return season
+      ? historicalProfileLabel(tier, this.store.getCompetitionName(season, tier))
+      : 'Unknown tier';
   }
 
   private adjacentLowerTier(tier: string): string | null {
@@ -469,7 +486,9 @@ export class TierProfile {
   }
 
   private hasTier(tier: string): boolean {
-    return this.store.getFullTable().some((entry) => entry.tier === tier);
+    return this.store
+      .getFullTable()
+      .some((entry) => historicalProfileTier(entry.season, entry.tier) === tier);
   }
 
   private seasonMatchesEra(season: number, filter: EraFilter): boolean {

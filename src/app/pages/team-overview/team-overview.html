@@ -98,7 +98,9 @@
         <div>
           <strong>{{ row.season }}</strong>
           <span>
-            <a class="app-club-link" [routerLink]="['/leagues', row.tier]">{{ row.tierLabel }}</a>
+            <a class="app-club-link" [routerLink]="['/leagues', profileTier(row.season, row.tier)]">
+              {{ row.tierLabel }}
+            </a>
           </span>
           <span>{{ row.positionLabel }}</span>
           <span>{{ row.recordLabel }}</span>
@@ -287,35 +289,40 @@
       <h2>Recent Seasons</h2>
       <span>{{ recentEntries().length }} shown</span>
     </div>
-    <div class="recent-table">
-      <div class="recent-row recent-head">
-        <span>Season</span>
-        <span>Name</span>
-        <span>Tier</span>
-        <span>Position</span>
-        <span>Record</span>
-        <span>Points</span>
-        <span>Data issue</span>
+    <div class="recent-table" role="table" aria-label="Recent seasons">
+      <div class="recent-row recent-head" role="row">
+        <span role="columnheader">Season</span>
+        <span role="columnheader">Name</span>
+        <span role="columnheader">Tier</span>
+        <span role="columnheader">Position</span>
+        <span role="columnheader">Record</span>
+        <span role="columnheader">Points</span>
+        <span role="columnheader">Data issue</span>
       </div>
       @for (entry of recentSeasonRows(); track entry.season + entry.tier + entry.teamName) {
-      <div class="recent-row">
-        <span data-label="Season">{{ entry.season }}</span>
-        <span data-label="Name">
+      <div class="recent-row" role="row">
+        <span role="rowheader" data-label="Season">{{ entry.season }}</span>
+        <span role="cell" data-label="Name">
           @if (entry.clubId) {
           <a class="app-club-link recent-team-link" [routerLink]="['/teams', entry.clubId]">
             {{ entry.teamName }}
           </a>
           } @else { {{ entry.teamName }} }
         </span>
-        <span data-label="Tier">
-          <a class="app-club-link" [routerLink]="['/leagues', entry.tier]">
+        <span role="cell" data-label="Tier">
+          <a
+            class="app-club-link"
+            [routerLink]="['/leagues', profileTier(entry.season, entry.tier)]"
+          >
             {{ tierLabel(entry.tier, entry.season) }}
           </a>
         </span>
-        <span data-label="Position">{{ ordinal(entry.pos) }}</span>
-        <span data-label="Record">{{ entry.won }}-{{ entry.drawn }}-{{ entry.lost }}</span>
-        <span data-label="Points">{{ entry.points }}</span>
-        <span class="recent-report" data-label="Data issue">
+        <span role="cell" data-label="Position">{{ ordinal(entry.pos) }}</span>
+        <span role="cell" data-label="Record">
+          {{ entry.won }}-{{ entry.drawn }}-{{ entry.lost }}
+        </span>
+        <span role="cell" data-label="Points">{{ entry.points }}</span>
+        <span role="cell" class="recent-report" data-label="Data issue">
           <app-data-issue-report-dialog
             triggerLabel="Flag issue"
             triggerStyle="link"
@@ -340,13 +347,21 @@
         </div>
         <div class="mobile-recent-facts">
           <span>
-            <a class="app-club-link" [routerLink]="['/leagues', entry.tier]">
+            <a
+              class="app-club-link"
+              [routerLink]="['/leagues', profileTier(entry.season, entry.tier)]"
+            >
               {{ tierLabel(entry.tier, entry.season) }}
             </a>
             / {{ ordinal(entry.pos) }}
           </span>
           <span>{{ entry.won }}-{{ entry.drawn }}-{{ entry.lost }} / {{ entry.points }} pts</span>
         </div>
+        <app-data-issue-report-dialog
+          triggerLabel="Flag issue"
+          triggerStyle="link"
+          [context]="dataIssueContextForSeason(entry)"
+        />
       </article>
       }
     </div>

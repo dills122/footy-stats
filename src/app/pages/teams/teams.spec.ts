@@ -125,6 +125,8 @@ describe('Teams', () => {
     ['Man Utd', 'Manchester United'],
     ['man city', 'Manchester City'],
     ['Spurs', 'Tottenham Hotspur'],
+    ['Wolves', 'Wolverhampton Wanderers'],
+    ['gUnNeRs', 'Arsenal'],
   ])('finds %s by nickname without changing the displayed name', (q, expected) => {
     TestBed.inject(LeagueStore).hydrate({
       seasons: {
@@ -133,12 +135,27 @@ describe('Teams', () => {
             { team: 'Manchester United' },
             { team: 'Manchester City' },
             { team: 'Tottenham Hotspur' },
+            { team: 'Wolverhampton Wanderers' },
+            { team: 'Arsenal' },
           ],
         },
       },
     });
     params.next(convertToParamMap({ q }));
     expect(component.matchingTeams().map((team) => team.name)).toEqual([expected]);
+  });
+
+  it('keeps all choices for a shared name in a Home search', () => {
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: {
+        2025: { tier1: [{ team: 'Burton Albion' }, { team: 'West Bromwich Albion' }] },
+      },
+    });
+    params.next(convertToParamMap({ q: 'Albion' }));
+    expect(component.matchingTeams().map((team) => team.name)).toEqual([
+      'Burton Albion',
+      'West Bromwich Albion',
+    ]);
   });
 
   it('combines a linked name search with category and letter filters for display and export', () => {

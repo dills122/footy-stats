@@ -16,7 +16,7 @@
         <a class="app-club-link" [routerLink]="['/teams', champion!.clubId]">
           {{ champion!.name }}
         </a>
-        } @else { {{ champion?.name }} }
+        } @else { {{ champion?.name ?? '—' }} }
       </dd>
     </div>
     <div class="fact">
@@ -26,7 +26,7 @@
         <a class="app-club-link" [routerLink]="['/teams', topScoringTeam!.clubId]">
           {{ topScoringTeam!.name }}
         </a>
-        } @else { {{ topScoringTeam?.name }} }
+        } @else { {{ topScoringTeam?.name ?? '—' }} }
       </dd>
     </div>
     <div class="fact">
@@ -36,7 +36,7 @@
         <a class="app-club-link" [routerLink]="['/teams', bestDefense!.clubId]">
           {{ bestDefense!.name }}
         </a>
-        } @else { {{ bestDefense?.name }} }
+        } @else { {{ bestDefense?.name ?? '—' }} }
       </dd>
     </div>
     <div class="fact">

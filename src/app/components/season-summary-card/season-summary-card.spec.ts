@@ -34,6 +34,18 @@ describe('SeasonSummaryCard', () => {
     expect(component.avgGoalsPerGame).toBeUndefined();
   });
 
+  it('keeps zero-game clubs out of awards and resets awards for an unplayed season', () => {
+    const idle = { ...tableRow('No matches', null, 0, 0, 0), played: 0 };
+    component.tableData = [idle, tableRow('Active', null, 30, 20, 10)];
+    component.ngOnChanges();
+    expect(component.bestDefense?.name).toBe('Active');
+    component.tableData = [idle];
+    component.ngOnChanges();
+    expect(component.bestDefense).toBeUndefined();
+    expect(component.topScoringTeam).toBeUndefined();
+    expect(component.champion).toBeUndefined();
+  });
+
   it('links summary club names when club metadata ids are available', () => {
     component.tableData = [
       tableRow('Alpha FC', 'alpha fc', 82, 74, 28),
@@ -43,9 +55,8 @@ describe('SeasonSummaryCard', () => {
     component.ngOnChanges();
     fixture.detectChanges();
 
-    const links = Array.from(
-      fixture.nativeElement.querySelectorAll<HTMLAnchorElement>('.app-club-link')
-    );
+    const root: HTMLElement = fixture.nativeElement;
+    const links = Array.from(root.querySelectorAll<HTMLAnchorElement>('.app-club-link'));
 
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       'Alpha FC',

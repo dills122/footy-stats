@@ -99,23 +99,52 @@
 
   .flap:not(:last-child) {
     display: inline;
+    // Retire both halves once the next lower face has dropped into place.
+    visibility: hidden;
+    animation-name: hold-face;
+    animation-delay: calc(var(--start) + var(--step) * 120ms);
+    animation-duration: 120ms;
+    animation-fill-mode: backwards;
   }
 
-  // The outgoing top folds away before the next lower half drops into place.
+  // An earlier top can cover the final face only while its keyframes run.
   .flap::before {
     z-index: calc(0 - var(--step));
   }
 
+  .flap:not(:last-child)::before,
+  .flap:not(:first-child)::after {
+    animation-duration: 60ms;
+    animation-fill-mode: backwards;
+  }
+
+  // Keep names separate from calculated delays so Angular scopes the keyframes.
   .flap:not(:last-child)::before {
-    animation: fold-up 60ms ease-in calc(var(--start) + var(--step) * 120ms) forwards;
+    visibility: hidden;
+    animation-name: fold-up;
+    animation-timing-function: ease-in;
+    animation-delay: calc(var(--start) + var(--step) * 120ms);
   }
 
   .flap:not(:first-child)::after {
-    animation: drop-down 60ms ease-out calc(var(--start) + var(--step) * 120ms - 60ms) backwards;
+    animation-name: drop-down;
+    animation-timing-function: ease-out;
+    animation-delay: calc(var(--start) + var(--step) * 120ms - 60ms);
+  }
+}
+
+@keyframes hold-face {
+  from,
+  to {
+    visibility: visible;
   }
 }
 
 @keyframes fold-up {
+  from {
+    visibility: visible;
+  }
+
   to {
     transform: perspective(5em) rotateX(-90deg);
   }

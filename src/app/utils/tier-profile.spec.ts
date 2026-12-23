@@ -35,6 +35,54 @@ describe('buildTierProfileData', () => {
     }
   );
 
+  it('combines regional stays and totals while comparing each table separately', () => {
+    const entries = [
+      row(1957, 'tier3', 1, 1, 74, 80, 30, false, true),
+      row(1957, 'tier3', 2, 2, 72, 70, 35, true, false),
+      row(1957, 'tier4', 3, 1, 86, 90, 30, false, true),
+      row(1957, 'tier4', 4, 2, 85, 70, 35, true, false),
+      row(1958, 'tier3', 4, 1, 75, 74, 35, false, true),
+      row(1958, 'tier4', 2, 1, 70, 60, 35, false, true),
+    ];
+    const third = buildTierProfileData(entries, 'tier3', (id) => teams[id]);
+    expect(third.seasons).toEqual([1957, 1958]);
+    expect(third.totalRows).toBe(5);
+    expect(third.longestStays[0]).toMatchObject({ name: 'Delta United', count: 2 });
+    expect(third.mostTitles.map((row) => row.name)).toEqual([
+      'Alpha FC',
+      'Charlie City',
+      'Delta United',
+    ]);
+    expect(third.closeTitleRaces).toMatchObject([
+      { tier: 'tier4', gap: 1, secondaryName: 'Delta United' },
+      { tier: 'tier3', gap: 2, secondaryName: 'Bravo Town' },
+    ]);
+    expect(third.closeSurvivalRaces).toMatchObject([
+      { tier: 'tier4', gap: 1 },
+      { tier: 'tier3', gap: 2 },
+    ]);
+    expect(third.seasonCompetitiveness).toMatchObject([
+      { tier: 'tier3', teamCount: 2, titleGap: 2 },
+      { tier: 'tier4', teamCount: 2, titleGap: 1 },
+    ]);
+    expect(third.notableSeasons).toContainEqual(
+      expect.objectContaining({ tier: 'tier4', value: '90' })
+    );
+    expect(third.promotionInCount).toBe(1);
+    expect(third.churnSeasons[0]).toMatchObject({ season: 1957, relegatedOut: 2, promotedIn: 0 });
+    const fourth = buildTierProfileData(entries, 'tier4', (id) => teams[id]);
+    expect(fourth.seasons).toEqual([1958]);
+    expect(fourth.totalRows).toBe(1);
+    expect(fourth.mostTitles.map((row) => row.name)).toEqual(['Bravo Town']);
+  });
+
+  it('excludes unplayed rows from title and podium records', () => {
+    const entries = [{ ...row(2020, 'tier1', 1, 1, 0, 0, 0, false, false), played: 0 }];
+    const profile = buildTierProfileData(entries, 'tier1', (id) => teams[id]);
+    expect(profile.mostTitles).toEqual([]);
+    expect(profile.mostTopThreeFinishes).toEqual([]);
+  });
+
   it('counts promotions into the target tier from the tier below', () => {
     const profile = buildTierProfileData(fixtureEntries(), 'tier1', (teamId) => teams[teamId]);
 

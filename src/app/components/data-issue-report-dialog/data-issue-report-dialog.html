@@ -2,6 +2,7 @@
 <button
   type="button"
   class="report-trigger"
+  [attr.aria-label]="context().season ? triggerLabel() + ' for ' + context().season : null"
   [class.report-trigger--link]="triggerStyle() === 'link'"
   (click)="open()"
 >
@@ -47,7 +48,7 @@
       <span>Correct value or source</span>
       <input
         type="text"
-        placeholder="Optional: add the right value, source, or link if you have it."
+        placeholder="Optional value or link"
         [value]="form().source"
         (input)="updateField('source', $any($event.target).value)"
       />
