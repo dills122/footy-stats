@@ -328,11 +328,25 @@
       <span>points gaps by season</span>
       <ng-container *ngTemplateOutlet="backToTop" />
     </div>
-    @if (hasNegativeGap()) {
-    <p>
-      A negative gap means the first-placed club earned fewer points than the club being compared.
-      Positions follow the archived table.
+    <p id="spread-definition">
+      <strong>Full spread</strong>
+      is the points gap from first to last in the archived standings. @if (hasNegativeGap()) { A
+      negative gap means the first-placed club earned fewer points than the club being compared. }
     </p>
+    @if (spreadsWithNoGames().length) {
+    <div class="spread-notes">
+      <strong>* Last-place clubs with 0 games recorded</strong>
+      <ul>
+        @for (row of spreadsWithNoGames(); track row.season + row.tier) {
+        <li>
+          <a routerLink="/tables" [queryParams]="{season: row.season, tier: row.tier}">
+            {{ seasonLabel(row.season, row.tier) }}
+          </a>
+          · {{ row.lastName }} ({{ row.lastPoints }} pts) · {{ row.fullTableSpread }}-point spread
+        </li>
+        }
+      </ul>
+    </div>
     }
     <div
       echarts
@@ -341,6 +355,7 @@
       [autoResize]="true"
       role="img"
       aria-label="First to second and table compression by season"
+      aria-describedby="spread-definition"
     ></div>
     <details class="app-disclosure">
       <summary>Competitiveness data</summary>
@@ -360,7 +375,11 @@
             <th scope="row">{{ seasonLabel(row.season, row.tier) }}</th>
             <td>{{ row.titleGap }}</td>
             <td>{{ row.midTableGap }}</td>
-            <td>{{ row.fullTableSpread }}</td>
+            <td>
+              {{ row.fullTableSpread }} @if (row.lastPlayed === 0) {
+              <small>{{ row.lastName }} ({{ row.lastPoints }} pts, 0 games recorded)</small>
+              }
+            </td>
           </tr>
           }
         </tbody>

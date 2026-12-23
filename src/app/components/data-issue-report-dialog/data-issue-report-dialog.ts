@@ -29,6 +29,7 @@ type ReportField =
 
 @Component({
   selector: 'app-data-issue-report-dialog',
+  host: { '[class.report-open]': 'isOpen()' },
   imports: [A11yModule, CommonModule, MatTooltipModule],
   templateUrl: './data-issue-report-dialog.html',
   styleUrl: './data-issue-report-dialog.scss',
@@ -86,8 +87,11 @@ export class DataIssueReportDialog {
     return '';
   });
 
-  open() {
+  open(trigger?: HTMLButtonElement) {
     if (this.mode() === 'trigger') {
+      // WebKit may leave focus on the page after a pointer click. Give the
+      // focus trap the correct element to restore when the dialog closes.
+      trigger?.focus({ preventScroll: true });
       this.dialogService.open(this.context());
       return;
     }

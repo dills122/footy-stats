@@ -2,6 +2,13 @@
   display: inline-block;
 }
 
+// Keep the CDK focus trap's two sibling anchors inside the viewport too.
+:host(.report-open) {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+
 .report-trigger {
   border: 1px solid rgba(245, 158, 11, 0.42);
   border-radius: 7px;
@@ -53,6 +60,7 @@
   border-radius: 10px;
   padding: 16px;
   overflow: auto;
+  overscroll-behavior: contain;
   transform: translate(-50%, -50%);
   background: var(--app-surface-solid);
   box-shadow: var(--app-dialog-shadow);

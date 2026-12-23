@@ -591,7 +591,16 @@
 .movement-data {
   margin-top: 12px;
   border-top: 1px solid var(--app-border);
-  overflow-wrap: anywhere;
+
+  // Let long competition names yield space before splitting movement labels.
+  td:first-of-type {
+    overflow-wrap: anywhere;
+  }
+
+  :is(th, td):last-child {
+    overflow-wrap: normal;
+    word-break: normal;
+  }
 
   .jump-club {
     display: none;

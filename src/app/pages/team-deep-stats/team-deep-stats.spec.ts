@@ -81,6 +81,8 @@ describe('TeamDeepStats', () => {
     expect(element.textContent).toContain('Record Marks');
     expect(element.textContent).toContain('Competition Breakdown');
     expect(element.textContent).toContain('Season Rows');
+    expect(element.textContent).toContain('2 entries');
+    expect(element.textContent).toContain('2 rows');
 
     const scrollAreas = Array.from(element.querySelectorAll('.data-window'));
     expect(scrollAreas.map((area) => area.getAttribute('aria-label'))).toEqual([
@@ -107,6 +109,47 @@ describe('TeamDeepStats', () => {
     expect(element.querySelector('.points-chart')?.getAttribute('aria-label')).toBe(
       'Club points over time'
     );
+  });
+
+  it('describes a single table entry and outcome in the singular', () => {
+    leagueStore.hydrate(
+      { seasons: { 2021: { tier1: [row('Alpha FC', 20, 21, 26, 72, true, false)] } } },
+      () => 'alpha fc'
+    );
+    fixture.detectChanges();
+
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('.app-page-lede')?.textContent).toContain('1 entry.');
+    const counts = Array.from(element.querySelectorAll('.panel-head > span'), (span) =>
+      span.textContent?.trim()
+    );
+    expect(counts).toEqual(expect.arrayContaining(['1 competition', '1 marker', '1 row']));
+  });
+
+  it('skips the scroll area and its links without removing them from keyboard navigation', () => {
+    const element: HTMLElement = fixture.nativeElement;
+    const skip = element.querySelector<HTMLButtonElement>('.skip-season-rows')!;
+    const area = element.querySelector<HTMLElement>('[aria-label="Season rows scroll area"]')!;
+    const links = Array.from(area.querySelectorAll<HTMLAnchorElement>('a'));
+
+    expect(skip.textContent?.trim()).toBe('Skip season rows');
+    expect(skip.compareDocumentPosition(area) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/tables?season=2021&tier=tier1',
+      '/teams/alpha%20fc',
+      '/tables?season=2020&tier=tier1',
+    ]);
+    expect(links.every((link) => link.tabIndex === 0)).toBe(true);
+
+    skip.focus();
+    skip.click();
+
+    const destination = document.activeElement!;
+    expect(
+      area.compareDocumentPosition(destination) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(destination.textContent?.trim()).toBe('Back to overview');
+    expect(destination.getAttribute('href')).toBe('/teams/alpha%20fc');
   });
 
   it('builds a points trend chart with points and points-per-game modes', () => {

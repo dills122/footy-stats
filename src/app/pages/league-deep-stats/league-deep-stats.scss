@@ -191,6 +191,36 @@ h2[tabindex] {
   gap: 7px;
 }
 
+.spread-notes,
+.app-chart-data small {
+  color: var(--app-text-subtle);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.spread-notes {
+  margin-top: 8px;
+}
+
+.spread-notes ul {
+  list-style: disc;
+  margin: 4px 0 12px;
+  padding-inline-start: 1.25rem;
+}
+
+.spread-notes a {
+  display: inline-block;
+  min-height: 24px;
+  color: var(--app-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.app-chart-data small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
 .competitiveness-chart,
 .decade-chart {
   min-height: 280px;

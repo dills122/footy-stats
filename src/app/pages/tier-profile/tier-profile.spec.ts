@@ -69,6 +69,36 @@ describe('TierProfile', () => {
     expect(element.textContent).not.toContain('Regional Third Division data');
   });
 
+  it('shows the matches behind each tied mark and retains them when filtering by era', () => {
+    store.hydrate({
+      seasons: {
+        1888: {
+          tier1: [{ ...row('Preston North End', 1, 40, 74, 15, false, false), played: 22 }],
+        },
+        2004: { tier1: [row('Chelsea', 1, 95, 72, 15, false, false)] },
+      },
+    });
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const fewestConceded = () =>
+      Array.from(element.querySelectorAll('.mark-row'))
+        .filter((mark) => mark.querySelector('.mark-label')?.textContent === 'Fewest goals against')
+        .map((mark) => [
+          mark.querySelector('.mark-value')?.textContent,
+          mark.querySelector('.mark-season')?.textContent?.trim(),
+          mark.querySelector('.mark-table-link')?.getAttribute('href'),
+        ]);
+    expect(fewestConceded()).toEqual([
+      ['15', '1888 · 22 matches', '/tables?season=1888&tier=tier1'],
+      ['15', '2004 · 38 matches', '/tables?season=2004&tier=tier1'],
+    ]);
+    queryParamMap$.next(convertToParamMap({ era: 'goal-average' }));
+    fixture.detectChanges();
+    expect(fewestConceded()).toEqual([
+      ['15', '1888 · 22 matches', '/tables?season=1888&tier=tier1'],
+    ]);
+  });
+
   it('shows joint leaders together before the next lower total and ranks ties equally in exports', () => {
     const winner = (name: string) => [row(name, 1, 60, 70, 30, false, false)];
     store.hydrate(

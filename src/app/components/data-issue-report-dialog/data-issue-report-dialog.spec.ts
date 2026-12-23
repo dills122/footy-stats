@@ -64,11 +64,13 @@ describe('DataIssueReportDialog', () => {
   it('closes the report form with Escape', () => {
     component.open();
     fixture.detectChanges();
+    expect(fixture.nativeElement.classList.contains('report-open')).toBe(true);
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeFalsy();
+    expect(fixture.nativeElement.classList.contains('report-open')).toBe(false);
   });
 
   it('submits a data report through Web3Forms with current page context', () => {

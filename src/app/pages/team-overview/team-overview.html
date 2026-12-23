@@ -51,7 +51,9 @@
         </span>
       </div>
       <p class="app-page-lede">
-        {{ club()!.derived.totalSeasonsSeen }} tracked seasons from {{ trackedSeasonRangeLabel() }}.
+        @if (club()!.derived.totalSeasonsSeen === 1) { 1 tracked season in {{
+        seasonEndLabel(club()!.derived.lastSeenSeason) }}. } @else { {{
+        club()!.derived.totalSeasonsSeen }} tracked seasons from {{ trackedSeasonRangeLabel() }}. }
       </p>
     </div>
   </header>
@@ -152,7 +154,9 @@
       <div class="panel-head">
         <h2>Milestones</h2>
         <div class="panel-actions">
-          <span>{{ milestoneCards().length }} notes</span>
+          <span>
+            {{ milestoneCards().length | i18nPlural: { '=1': '1 note', other: '# notes' } }}
+          </span>
           @if (milestoneCards().length > 3) {
           <button
             type="button"
@@ -181,7 +185,9 @@
     <section class="profile-panel app-panel">
       <div class="panel-head">
         <h2>League Footprint</h2>
-        <span>{{ entries().length }} table rows</span>
+        <span>
+          {{ entries().length | i18nPlural: { '=1': '1 table row', other: '# table rows' } }}
+        </span>
       </div>
       <div class="tier-list">
         @for (tier of tierSummary(); track tier.tier) {
@@ -198,7 +204,9 @@
     <section class="profile-panel app-panel">
       <div class="panel-head">
         <h2>Identity</h2>
-        <span>{{ club()!.derived.aliases.length }} aliases</span>
+        <span>
+          {{ club()!.derived.aliases.length | i18nPlural: { '=1': '1 alias', other: '# aliases' } }}
+        </span>
       </div>
       <div class="chip-list">
         @for (alias of club()!.derived.aliases; track alias) {
@@ -243,20 +251,24 @@
     <section class="profile-panel app-panel">
       <div class="panel-head">
         <h2>Continuity Links</h2>
-        <span>{{ relationshipRows().length }} records</span>
+        <span>
+          {{ relationshipRows().length | i18nPlural: { '=1': '1 record', other: '# records' } }}
+        </span>
       </div>
       <div class="relationship-list">
         @for (relationship of relationshipRows(); track relationship.clubKey +
         relationship.relationship) {
         <div>
           <span>{{ relationshipLabel(relationship.relationship, relationship.direction) }}</span>
+          @if (relationship.relatedClubId) {
           <strong>
-            @if (relationship.relatedClubId) {
             <a class="app-club-link" [routerLink]="['/teams', relationship.relatedClubId]">
               {{ relationship.relatedName }}
             </a>
-            } @else { {{ relationship.relatedName }} }
           </strong>
+          } @else {
+          <span>{{ relationship.label || (relationship.relatedName | titlecase) }}</span>
+          }
         </div>
         }
       </div>
@@ -265,7 +277,7 @@
     <section class="profile-panel app-panel">
       <div class="panel-head">
         <h2>Known Gaps</h2>
-        <span>{{ gapRows().length }} gaps</span>
+        <span>{{ gapRows().length | i18nPlural: { '=1': '1 gap', other: '# gaps' } }}</span>
       </div>
       <div class="gap-list">
         @for (gap of gapRows(); track gap.fromSeason + '-' + gap.toSeason + gap.reason) {

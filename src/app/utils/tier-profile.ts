@@ -25,6 +25,7 @@ export interface TierRaceRow {
 export interface TierNotableSeason {
   tier: string;
   season: number;
+  played: number;
   label: string;
   value: string;
   teamName: string;
@@ -51,6 +52,8 @@ export interface TierSeasonCompetitiveness {
   medianClubId: string | null;
   lastName: string;
   lastClubId: string | null;
+  lastPlayed: number;
+  lastPoints: number;
   titleGap: number;
   midTableGap: number;
   fullTableSpread: number;
@@ -488,6 +491,8 @@ function seasonCompetitiveness(
           medianClubId: median.clubId,
           lastName: getTeamById(last.teamId)?.name ?? 'Unknown',
           lastClubId: last.clubId,
+          lastPlayed: last.played,
+          lastPoints: last.points,
           titleGap: champion.points - runnerUp.points,
           midTableGap: champion.points - median.points,
           fullTableSpread: champion.points - last.points,
@@ -599,6 +604,7 @@ function notableRow(
   return {
     season,
     tier: entry.tier,
+    played: entry.played,
     label,
     value,
     teamName: getTeamById(entry.teamId)?.name ?? 'Unknown',

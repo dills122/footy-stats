@@ -244,7 +244,9 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       'No explicit fold, merger, or exit reason is recorded in metadata yet.';
     if (exitReasonDetail) {
       relationshipDetail = exitReasonDetail;
-    } else if (relationship) {
+    } else if (relationship?.label) {
+      relationshipDetail = relationship.label;
+    } else if (relationship?.relatedClubId) {
       relationshipDetail = `${this.relationshipLabel(relationship.relationship, relationship.direction)} ${relationship.relatedName}.`;
     }
 
@@ -371,7 +373,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     return `${club.derived.firstSeenSeason} to ${this.seasonEndLabel(club.derived.lastSeenSeason)}`;
   }
 
-  private seasonEndLabel(season: number): string {
+  protected seasonEndLabel(season: number): string {
     return formatSeason(season);
   }
 
@@ -528,6 +530,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
   performanceMilestones = computed(() => buildClubPerformanceMilestones(this.entries()));
   milestoneCards = computed<MilestoneCard[]>(() => {
     const milestones = this.performanceMilestones();
+    const gap = milestones.longestNonWartimeGap;
 
     return [
       {
@@ -554,11 +557,9 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       },
       {
         label: 'Largest non-war gap',
-        value: milestones.longestNonWartimeGap
-          ? `${milestones.longestNonWartimeGap.fromSeason}-${milestones.longestNonWartimeGap.toSeason}`
-          : 'No non-war gaps',
-        detail: milestones.longestNonWartimeGap
-          ? `${milestones.longestNonWartimeGap.seasons} missing seasons between table records.`
+        value: gap ? `${gap.fromSeason}-${gap.toSeason}` : 'No non-war gaps',
+        detail: gap
+          ? `${gap.seasons} missing season${gap.seasons === 1 ? '' : 's'} between table records.`
           : 'Only official wartime suspensions or continuous records were found.',
       },
       {
@@ -702,6 +703,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
 
   relationshipLabel(relationship: string, direction: string): string {
     const relationshipLabel = RELATIONSHIP_LABELS[relationship] ?? relationship;
+    if (relationship === direction) return relationshipLabel;
     const directionLabel = RELATIONSHIP_DIRECTION_LABELS[direction] ?? direction;
     return `${relationshipLabel} / ${directionLabel}`;
   }

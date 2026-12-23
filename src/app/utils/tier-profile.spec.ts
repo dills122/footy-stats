@@ -223,6 +223,26 @@ describe('buildTierProfileData', () => {
     ).toMatchObject({ teamName: 'Charlie City', value: '-1' });
   });
 
+  it('keeps the archived last place and its points even with no games recorded', () => {
+    const entries = [
+      row(2019, 'tier3', 1, 1, 67, 60, 30, false, false),
+      row(2019, 'tier3', 2, 2, 62, 57, 40, false, false),
+      { ...row(2019, 'tier3', 3, 24, -12, 0, 0, false, false), played: 0 },
+      row(2019, 'tier3', 4, 23, 14, 28, 80, true, false),
+    ];
+    const profile = buildTierProfileData(entries, 'tier3', (id) => teams[id]);
+    expect(profile.seasonCompetitiveness).toMatchObject([
+      {
+        lastName: 'Charlie City',
+        lastPlayed: 0,
+        lastPoints: -12,
+        fullTableSpread: 79,
+        titleGap: 5,
+        midTableGap: 53,
+      },
+    ]);
+  });
+
   it('respects a recorded reprieve in totals, race boundaries and turnover', () => {
     const entries = [
       row(2021, 'tier1', 1, 1, 64, 63, 39, false, false),
