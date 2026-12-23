@@ -261,8 +261,37 @@ describe('LeagueStore', () => {
       .find((entry: any) => entry.teamId === charlieTeam.id);
     expect(charlieEntry).toBeDefined();
 
-    expect(charlieEntry.goalDifference).toBe(30);
+    expect(charlieEntry.goalDifference).toBeNull();
     expect(store.getFullTable()).toHaveLength(8);
+  });
+
+  it('keeps raw outcomes and statistics even when sporting rules would suggest another result', () => {
+    const row = rawData.seasons[2020].tier1[0];
+    store.hydrate({
+      seasons: {
+        2020: {
+          tier1: [
+            { ...row, wasPromoted: true, goalDifference: 0, pos: 4 },
+            {
+              ...row,
+              team: 'Other',
+              wasRelegated: true,
+              wasReprieved: true,
+              outcomeStatus: 'reprieved',
+              pos: 7,
+            },
+          ],
+        },
+      },
+    });
+    expect(store.getFullTable()).toMatchObject([
+      { goalDifference: 0, pos: 4, wasPromoted: true },
+      { pos: 7, wasRelegated: true, wasReprieved: true, outcomeStatus: 'reprieved' },
+    ]);
+    expect(store.getPromotionRelegationInfo(2020, 'tier1')).toMatchObject({
+      promoted: [{ name: row.team }],
+      relegated: [],
+    });
   });
 
   it('filters table entries by season and tier', () => {

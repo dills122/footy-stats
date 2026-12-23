@@ -105,6 +105,81 @@ describe('MovementExplorer chart presentation', () => {
     }
   });
 
+  it('jumps to the focused club and year and disables missing destinations', () => {
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: {
+        1943: { seasonInfo: {} },
+        1998: {
+          tier1: [row('Manchester United', 1)],
+          tier3: [{ ...row('Manchester City', 3), wasPromoted: true }],
+        },
+        1999: { tier1: [row('Manchester United', 1)] },
+      },
+    });
+    openQuery({
+      teams: 'Manchester United,Manchester City',
+      start: '1943',
+      end: '1999',
+      season: '1998',
+    });
+    const root: HTMLElement = fixture.nativeElement;
+    const jump = root.querySelector<HTMLButtonElement>('app-season-readout button')!;
+    const select = root.querySelector<HTMLSelectElement>('app-season-readout select')!;
+    component.toggleFocusedTeam(2);
+    fixture.detectChanges();
+    const previousScroll = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = jest.fn();
+    try {
+      jump.click();
+      fixture.detectChanges();
+      const target = document.activeElement!;
+      expect(target.closest('table')?.querySelector('caption')?.textContent).toBe(
+        'Manchester City'
+      );
+      expect(target.textContent).toContain('1998');
+      expect(target.textContent).toContain('Promoted');
+      select.value = '1999';
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(jump.disabled).toBe(true);
+      component.toggleFocusedTeam(2);
+      fixture.detectChanges();
+      expect(jump.disabled).toBe(false);
+      select.value = '1943';
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(jump.disabled).toBe(true);
+      expect(root.querySelector('app-season-readout p')?.textContent).toContain('Second World War');
+    } finally {
+      HTMLElement.prototype.scrollIntoView = previousScroll;
+    }
+  });
+
+  it('retains reprieve flags in exports without marking the club as relegated', () => {
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: {
+        2010: {
+          tier5: [
+            {
+              ...row('Club', 22),
+              wasRelegated: true,
+              wasReprieved: true,
+              outcomeStatus: 'reprieved',
+            },
+          ],
+        },
+      },
+    });
+    openQuery({ teams: 'Club', start: '2010', end: '2010', mode: 'events' });
+    expect(component.chartOptions()).toMatchObject({ series: [{ markPoint: { data: [] } }] });
+    expect(component.exportRows()).toMatchObject([
+      { wasRelegated: true, wasReprieved: true, outcomeStatus: 'reprieved' },
+    ]);
+    expect(fixture.nativeElement.querySelector('app-season-readout p').textContent).toContain(
+      'reprieved'
+    );
+  });
+
   it('preserves the competition in level paths and exported rows across regional moves', () => {
     const store = TestBed.inject(LeagueStore);
     store.hydrate({
@@ -287,6 +362,32 @@ describe('MovementExplorer chart presentation', () => {
     openQuery({ teams: 'Small Heath,Birmingham City', start: '1899', end: '2025' });
     expect(component.selectedTeamIds()).toEqual([2]);
     expect(component.teamSeries()[0].points).toHaveLength(2);
+  });
+
+  it('keeps unrelated namesakes separate and links their own archived histories', () => {
+    TestBed.inject(LeagueStore).hydrate(
+      {
+        seasons: {
+          1950: { tier3: [row('Gateshead', 4)] },
+          1951: { tier3: [row('Gateshead', 1)] },
+          2025: { tier5: [row('Gateshead', 2)] },
+        },
+      },
+      (_, year) => (year < 1960 ? 'gateshead 1899' : 'gateshead')
+    );
+    openQuery({ teams: 'Gateshead,Gateshead (1950–1951)', start: '1950', end: '2025' });
+    expect(
+      component.teamSeries().map((series) => series.points.map((point) => point.season))
+    ).toEqual([[2025], [1950, 1951]]);
+    expect(component.exportRows().map((point) => point['clubId'])).toEqual([
+      'gateshead',
+      'gateshead 1899',
+      'gateshead 1899',
+    ]);
+    expect(component.teamSeries().map((series) => series.teamName)).toEqual([
+      'Gateshead',
+      'Gateshead (1950–1951)',
+    ]);
   });
 
   it('matches labelled compact keys to the lines even when selections are out of order', () => {

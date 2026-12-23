@@ -4,6 +4,7 @@ import { Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
+import { clubDirectoryGroups } from '@app/utils/club-directory';
 import { competitionLevel } from '@app/utils/competition-level';
 import { LeagueStore } from '@app/store/league.store';
 
@@ -28,10 +29,7 @@ export class Home {
 
   private store = inject(LeagueStore);
   private dataLoader = inject(DataLoaderService);
-  teamsCount = computed(() => {
-    const teams = this.store.getTeams(); // <- reactive getter
-    return teams?.length ?? 0;
-  });
+  teamsCount = computed(() => clubDirectoryGroups(this.store.getFullTable()).size);
   seasonsCount = computed(() => {
     const seasonsAndTiers = this.store.getSeasons(); // <- reactive getter
     return seasonsAndTiers?.length ?? 0;

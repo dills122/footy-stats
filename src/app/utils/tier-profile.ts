@@ -1,4 +1,5 @@
 import { competitionLevel, historicalProfileTier } from './competition-level';
+import { isRelegated } from './season-outcome';
 import type { LeagueTableEntry, Team } from '@app/store/league.models';
 
 export interface TierClubTotal {
@@ -33,7 +34,7 @@ export interface TierNotableSeason {
 export interface TierSeasonChurn {
   tier: string;
   season: number;
-  promotedIn: number;
+  promotedIn: number | null;
   relegatedOut: number;
   totalMovement: number;
 }
@@ -107,12 +108,6 @@ export interface TierProfileBuildOptions {
   churnLimit?: number;
 }
 
-interface RaceTieBreaker {
-  gap: number | null;
-  label: string;
-  levelLabel: string;
-}
-
 export function buildTierProfileData(
   entries: readonly LeagueTableEntry[],
   tier: string,
@@ -132,7 +127,8 @@ export function buildTierProfileData(
   const sourceSeasonTables = groupSeasonTables(sourceEntries);
   const seasons = Array.from(seasonTables.keys()).sort((a, b) => a - b);
   const latestSeason = seasons.at(-1) ?? null;
-  const tables = divisionTables(seasonTables);
+  const allTables = divisionTables(seasonTables);
+  const tables = playedTables(allTables);
   const clubKeys = new Set(targetEntries.map((entry) => clubKey(entry)));
   const leaderLimit = options.leaderLimit ?? 8;
   const raceLimit = options.raceLimit ?? 6;
@@ -148,19 +144,19 @@ export function buildTierProfileData(
     totalRows: targetEntries.length,
     sourceTiers: [...new Set(sourceEntries.map((entry) => entry.tier))],
     promotionInCount: sourceEntries.filter((entry) => entry.wasPromoted).length,
-    relegationOutCount: targetEntries.filter((entry) => entry.wasRelegated).length,
+    relegationOutCount: targetEntries.filter(isRelegated).length,
     mostSeasons: rankClubTotals(targetEntries, getTeamById, () => true, 'seasons', leaderLimit),
     mostTitles: rankClubTotals(
       targetEntries,
       getTeamById,
       (entry) => entry.played > 0 && entry.pos === 1,
-      'titles',
+      'first places',
       leaderLimit
     ),
     mostTopThreeFinishes: rankClubTotals(
       targetEntries,
       getTeamById,
-      (entry) => entry.played > 0 && entry.pos <= 3,
+      (entry) => entry.played > 0 && entry.pos >= 1 && entry.pos <= 3,
       'top-three finishes',
       leaderLimit
     ),
@@ -178,19 +174,19 @@ export function buildTierProfileData(
     mostRelegationsOut: rankClubTotals(
       targetEntries,
       getTeamById,
-      (entry) => entry.wasRelegated,
+      isRelegated,
       'relegations',
       leaderLimit
     ),
     closeTitleRaces: closeTitleRaces(tables, getTeamById, raceLimit),
     closeSurvivalRaces: closeSurvivalRaces(tables, getTeamById, raceLimit),
     closePromotionRaces: closePromotionRaces(
-      divisionTables(sourceSeasonTables),
+      playedTables(divisionTables(sourceSeasonTables)),
       getTeamById,
       raceLimit
     ),
     notableSeasons: notableSeasons(tables, getTeamById),
-    seasonCompetitiveness: seasonCompetitiveness(tables, getTeamById),
+    seasonCompetitiveness: seasonCompetitiveness(allTables, getTeamById),
     uniqueClubsByDecade: uniqueClubsByDecade(targetEntries),
     churnSeasons: churnSeasons(seasonTables, sourceSeasonTables, churnLimit),
   };
@@ -333,6 +329,13 @@ function seasonRange(startSeason: number, endSeason: number): string {
   return startSeason === endSeason ? String(startSeason) : `${startSeason}-${endSeason}`;
 }
 
+// Filtering out unplayed rows must never promote a lower-placed club into the leading pair.
+// A shared placing has no single pair to compare, but still counts in the club totals.
+function leadingPair(table: readonly LeagueTableEntry[]): LeagueTableEntry[] {
+  const leaders = table.filter((row) => row.pos === 1 || row.pos === 2);
+  return leaders.length === 2 && leaders[0].pos === 1 && leaders[1].pos === 2 ? leaders : [];
+}
+
 function closeTitleRaces(
   tables: readonly DivisionTable[],
   getTeamById: TeamLookup,
@@ -340,13 +343,12 @@ function closeTitleRaces(
 ): TierRaceRow[] {
   return tables
     .flatMap(({ season, table: sorted }) => {
-      const champion = sorted[0];
-      const runnerUp = sorted[1];
+      const [champion, runnerUp] = leadingPair(sorted);
       if (!champion || !runnerUp) {
         return [];
       }
 
-      return [raceRow(season, champion, runnerUp, champion.points - runnerUp.points, getTeamById)];
+      return [raceRow(season, champion, runnerUp, getTeamById)];
     })
     .sort(byClosestRace)
     .slice(0, limit);
@@ -359,25 +361,17 @@ function closeSurvivalRaces(
 ): TierRaceRow[] {
   return tables
     .flatMap(({ season, table: sorted }) => {
-      const firstRelegated = sorted.filter((entry) => entry.wasRelegated).sort(byPosition)[0];
+      const firstRelegated = sorted.find(isRelegated);
       if (!firstRelegated) {
         return [];
       }
 
-      const lastSafe = sorted.find((entry) => entry.pos === firstRelegated.pos - 1);
-      if (!lastSafe) {
+      const preceding = sorted.find((entry) => entry.pos === firstRelegated.pos - 1);
+      if (!preceding) {
         return [];
       }
 
-      return [
-        raceRow(
-          season,
-          lastSafe,
-          firstRelegated,
-          lastSafe.points - firstRelegated.points,
-          getTeamById
-        ),
-      ];
+      return [raceRow(season, preceding, firstRelegated, getTeamById)];
     })
     .sort(byClosestRace)
     .slice(0, limit);
@@ -390,26 +384,18 @@ function closePromotionRaces(
 ): TierRaceRow[] {
   return tables
     .flatMap(({ season, table: sorted }) => {
-      const promoted = sorted.filter((entry) => entry.wasPromoted).sort(byPosition);
+      const promoted = sorted.filter((entry) => entry.wasPromoted);
       const lastPromoted = promoted.at(-1);
       if (!lastPromoted) {
         return [];
       }
 
-      const firstOutside = sorted.find((entry) => entry.pos === lastPromoted.pos + 1);
-      if (!firstOutside) {
+      const following = sorted.find((entry) => entry.pos === lastPromoted.pos + 1);
+      if (!following) {
         return [];
       }
 
-      return [
-        raceRow(
-          season,
-          lastPromoted,
-          firstOutside,
-          lastPromoted.points - firstOutside.points,
-          getTeamById
-        ),
-      ];
+      return [raceRow(season, lastPromoted, following, getTeamById)];
     })
     .sort(byClosestRace)
     .slice(0, limit);
@@ -430,14 +416,21 @@ function notableSeasons(
   }
 
   for (const { table } of tables) {
-    const [champion, runnerUp] = table;
+    const [champion, runnerUp] = leadingPair(table);
     if (champion && runnerUp) {
       const margin = champion.points - runnerUp.points;
-      consider('Biggest title margin', margin, margin + ' pts', champion);
+      if (margin > 0) {
+        consider(
+          'Biggest first-place lead',
+          margin,
+          margin + (margin === 1 ? ' pt' : ' pts'),
+          champion
+        );
+      }
     }
     for (const entry of table) {
-      const gd = entry.goalDifference ?? entry.goalsFor - entry.goalsAgainst;
-      consider('Best goal difference', gd, String(gd), entry);
+      const gd = entry.goalDifference;
+      if (gd != null) consider('Best goal difference', gd, String(gd), entry);
       consider('Most goals scored', entry.goalsFor, String(entry.goalsFor), entry);
       consider('Fewest goals against', -entry.goalsAgainst, String(entry.goalsAgainst), entry);
     }
@@ -452,17 +445,16 @@ function churnSeasons(
 ): TierSeasonChurn[] {
   return Array.from(seasonTables.entries())
     .map(([season, table]) => {
-      const promotedIn = (sourceSeasonTables.get(season) ?? []).filter(
-        (entry) => entry.wasPromoted
-      ).length;
-      const relegatedOut = table.filter((entry) => entry.wasRelegated).length;
+      const promotedIn =
+        sourceSeasonTables.get(season)?.filter((entry) => entry.wasPromoted).length ?? null;
+      const relegatedOut = table.filter(isRelegated).length;
 
       return {
         season,
         tier: table[0].tier,
         promotedIn,
         relegatedOut,
-        totalMovement: promotedIn + relegatedOut,
+        totalMovement: (promotedIn ?? 0) + relegatedOut,
       };
     })
     .sort((a, b) => b.totalMovement - a.totalMovement || b.season - a.season)
@@ -475,12 +467,11 @@ function seasonCompetitiveness(
 ): TierSeasonCompetitiveness[] {
   return tables
     .flatMap(({ season, table: sorted }) => {
-      const champion = sorted[0];
-      const runnerUp = sorted[1];
+      const [champion, runnerUp] = leadingPair(sorted);
       const median = sorted[Math.floor(sorted.length / 2)];
       const last = sorted.at(-1);
 
-      if (!champion || !runnerUp || !median || !last) {
+      if (!champion || !runnerUp || !champion.played || !runnerUp.played || !median || !last) {
         return [];
       }
 
@@ -497,9 +488,9 @@ function seasonCompetitiveness(
           medianClubId: median.clubId,
           lastName: getTeamById(last.teamId)?.name ?? 'Unknown',
           lastClubId: last.clubId,
-          titleGap: Math.max(0, champion.points - runnerUp.points),
-          midTableGap: Math.max(0, champion.points - median.points),
-          fullTableSpread: Math.max(0, champion.points - last.points),
+          titleGap: champion.points - runnerUp.points,
+          midTableGap: champion.points - median.points,
+          fullTableSpread: champion.points - last.points,
         },
       ];
     })
@@ -540,13 +531,18 @@ interface DivisionTable {
   table: LeagueTableEntry[];
 }
 
-// Movement totals span divisions, but a race or point gap belongs to one played table.
+function playedTables(tables: DivisionTable[]): DivisionTable[] {
+  return tables
+    .map(({ season, table }) => ({ season, table: table.filter((row) => row.played > 0) }))
+    .filter(({ table }) => table.length > 0);
+}
+
+// Include every placement for table size, median and last place, even if a club never played.
 function divisionTables(seasons: ReadonlyMap<number, LeagueTableEntry[]>): DivisionTable[] {
   const tables: DivisionTable[] = [];
   for (const [season, entries] of seasons) {
     const divisions = new Map<string, LeagueTableEntry[]>();
     for (const entry of entries) {
-      if (entry.played <= 0) continue;
       const table = divisions.get(entry.tier) ?? [];
       table.push(entry);
       divisions.set(entry.tier, table);
@@ -563,165 +559,34 @@ function byPosition(a: LeagueTableEntry, b: LeagueTableEntry): number {
 }
 
 function byClosestRace(a: TierRaceRow, b: TierRaceRow): number {
-  return (
-    a.gap - b.gap ||
-    (a.tieBreakerGap ?? Number.POSITIVE_INFINITY) - (b.tieBreakerGap ?? Number.POSITIVE_INFINITY) ||
-    b.season - a.season
-  );
+  return Math.abs(a.gap) - Math.abs(b.gap) || b.season - a.season;
 }
 
 function raceRow(
   season: number,
   primary: LeagueTableEntry,
   secondary: LeagueTableEntry,
-  gap: number,
   getTeamById: TeamLookup
 ): TierRaceRow {
-  const tieBreakerGap = raceTieBreakerGap(primary, secondary, gap);
-
+  const gap = primary.points - secondary.points;
   return {
     season,
     tier: primary.tier,
     gap,
-    tieBreakerGap,
+    // Preserve the export field. The archive supplies placements but no deciding tie-break.
+    tieBreakerGap: null,
     primaryName: getTeamById(primary.teamId)?.name ?? 'Unknown',
     primaryClubId: primary.clubId,
     secondaryName: getTeamById(secondary.teamId)?.name ?? 'Unknown',
     secondaryClubId: secondary.clubId,
-    detail: raceDetail(primary, secondary, gap),
+    detail: raceDetail(gap),
   };
 }
 
-function raceDetail(
-  primary: LeagueTableEntry,
-  secondary: LeagueTableEntry,
-  pointGap: number
-): string {
-  const normalizedPointGap = Math.max(0, pointGap);
-  if (normalizedPointGap > 0) {
-    return `${normalizedPointGap} ${normalizedPointGap === 1 ? 'pt' : 'pts'}`;
-  }
-
-  const tieBreaker = raceTieBreaker(primary, secondary, pointGap);
-  if (tieBreaker) {
-    return tieBreaker.gap === null
-      ? `${tieBreaker.levelLabel} / ${tieBreaker.label}`
-      : `${tieBreaker.levelLabel} / +${formatTieBreakerGap(tieBreaker.gap)} ${tieBreaker.label}`;
-  }
-
-  return `${levelPointsLabel()} / tie-breaker`;
-}
-
-function raceTieBreakerGap(
-  primary: LeagueTableEntry,
-  secondary: LeagueTableEntry,
-  pointGap: number
-): number | null {
-  return raceTieBreaker(primary, secondary, pointGap)?.gap ?? null;
-}
-
-function raceTieBreaker(
-  primary: LeagueTableEntry,
-  secondary: LeagueTableEntry,
-  pointGap: number
-): RaceTieBreaker | null {
-  if (pointGap !== 0) {
-    return null;
-  }
-
-  if (usesGoalAverageTieBreaker(primary.season)) {
-    return goalAverageTieBreaker(primary, secondary);
-  }
-
-  const goalDifferenceTieBreaker = goalDifferenceAndGoalsTieBreaker(primary, secondary);
-  if (goalDifferenceTieBreaker) {
-    return goalDifferenceTieBreaker;
-  }
-
-  if (usesHeadToHeadTieBreaker(primary.season)) {
-    return {
-      gap: null,
-      label: 'head-to-head or playoff',
-      levelLabel: 'level on points, GD, and goals scored',
-    };
-  }
-
-  return null;
-}
-
-function goalAverageTieBreaker(
-  primary: LeagueTableEntry,
-  secondary: LeagueTableEntry
-): RaceTieBreaker | null {
-  const primaryGoalAverage = goalAverage(primary);
-  const secondaryGoalAverage = goalAverage(secondary);
-  if (primaryGoalAverage === null || secondaryGoalAverage === null) {
-    return null;
-  }
-
-  const goalAverageGap = Math.abs(primaryGoalAverage - secondaryGoalAverage);
-  if (goalAverageGap > 0) {
-    return {
-      gap: goalAverageGap,
-      label: 'goal average',
-      levelLabel: levelPointsLabel(),
-    };
-  }
-
-  return null;
-}
-
-function goalDifferenceAndGoalsTieBreaker(
-  primary: LeagueTableEntry,
-  secondary: LeagueTableEntry
-): RaceTieBreaker | null {
-  if (primary.goalDifference !== null && secondary.goalDifference !== null) {
-    const goalDifferenceGap = Math.abs(primary.goalDifference - secondary.goalDifference);
-    if (goalDifferenceGap > 0) {
-      return {
-        gap: goalDifferenceGap,
-        label: 'GD',
-        levelLabel: levelPointsLabel(),
-      };
-    }
-
-    const goalsScoredGap = Math.abs(primary.goalsFor - secondary.goalsFor);
-    if (goalsScoredGap > 0) {
-      return {
-        gap: goalsScoredGap,
-        label: 'goals scored',
-        levelLabel: 'level on points and GD',
-      };
-    }
-  }
-
-  return null;
-}
-
-function goalAverage(entry: LeagueTableEntry): number | null {
-  if (entry.goalAverage !== null) {
-    return entry.goalAverage;
-  }
-
-  return entry.goalsAgainst === 0 ? null : entry.goalsFor / entry.goalsAgainst;
-}
-
-function usesGoalAverageTieBreaker(season: number): boolean {
-  return season <= 1975;
-}
-
-function usesHeadToHeadTieBreaker(season: number): boolean {
-  return season >= 2019;
-}
-
-function formatTieBreakerGap(value: number): string {
-  return Number.isInteger(value)
-    ? String(value)
-    : value.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
-}
-
-function levelPointsLabel(): string {
-  return 'level on points';
+function raceDetail(gap: number): string {
+  if (gap < 0) return `${-gap} fewer ${gap === -1 ? 'point' : 'points'}`;
+  if (gap === 0) return 'level on points';
+  return `${gap} ${gap === 1 ? 'pt' : 'pts'}`;
 }
 
 function notableRow(

@@ -1,5 +1,6 @@
 import {
   LEAGUE_SYSTEM_ERAS,
+  archiveEra,
   leagueSystemEraForSeason,
   leagueSystemExportRows,
   seasonCompetitionName,
@@ -18,6 +19,19 @@ describe('league system history', () => {
     );
     expect(seasonCompetitionName(2004, 'tier7', 'Conference South')).toBe('Conference South');
     expect(seasonCompetitionName(2025, 'tier7', 'South')).toBe('National League South');
+  });
+
+  it('retains archive names and slots in the diagram and exports, even before 2021', () => {
+    const era = archiveEra(
+      leagueSystemEraForSeason(2004),
+      [{ season: 2004, tiers: ['tier6', 'tier7'] }],
+      (year, key) => seasonCompetitionName(year, key)
+    );
+    expect(era.tiers).toMatchObject([
+      { level: 6, kind: 'parallel', leagues: ['Conference North', 'Conference South'] },
+    ]);
+    expect(leagueSystemExportRows([era])[0]['tierKeys']).toEqual(['tier6', 'tier7']);
+    expect(seasonCompetitionName(2025, 'tier7', 'Regional Cup')).toBe('Regional Cup');
   });
 
   it('maps key seasons to the correct football tier era', () => {

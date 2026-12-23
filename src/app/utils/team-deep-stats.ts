@@ -1,4 +1,5 @@
-import { historicalProfileLabel } from './competition-level';
+import { isRelegated, outcomeLabel } from './season-outcome';
+import { competitionLevel, historicalProfileLabel } from './competition-level';
 import { clubCompetitionGroups } from './club-competition-group';
 import type { LeagueTableEntry } from '@app/store/league.models';
 
@@ -10,7 +11,7 @@ export interface TeamDeepTotals {
   lost: number;
   goalsFor: number;
   goalsAgainst: number;
-  goalDifference: number;
+  goalDifference: number | null;
   points: number;
   averagePosition: number | null;
   pointsPerGame: number | null;
@@ -47,6 +48,7 @@ export interface TeamDeepSeasonRow {
   points: number;
   pointsPerGame: number | null;
   movementLabel: string | null;
+  outcomeStatus: string | null;
 }
 
 export interface TeamDeepRecordMark {
@@ -110,7 +112,9 @@ function buildTotals(entries: readonly LeagueTableEntry[]): TeamDeepTotals {
       goalsFor: acc.goalsFor + entry.goalsFor,
       goalsAgainst: acc.goalsAgainst + entry.goalsAgainst,
       goalDifference:
-        acc.goalDifference + (entry.goalDifference ?? entry.goalsFor - entry.goalsAgainst),
+        acc.goalDifference === null || entry.goalDifference === null
+          ? null
+          : acc.goalDifference + entry.goalDifference,
       points: acc.points + entry.points,
       positionTotal: acc.positionTotal + entry.pos,
     }),
@@ -122,7 +126,7 @@ function buildTotals(entries: readonly LeagueTableEntry[]): TeamDeepTotals {
       lost: 0,
       goalsFor: 0,
       goalsAgainst: 0,
-      goalDifference: 0,
+      goalDifference: 0 as number | null,
       points: 0,
       positionTotal: 0,
     }
@@ -157,9 +161,7 @@ function buildTierRows(
         .sort((a, b) => a.pos - b.pos || b.points - a.points || b.season - a.season)[0];
       const points = tierEntries.reduce((sum, entry) => sum + entry.points, 0);
       const positionTotal = tierEntries.reduce((sum, entry) => sum + entry.pos, 0);
-      const movementEvents = tierEntries.filter(
-        (entry) => entry.wasPromoted || entry.wasRelegated || entry.wasReprieved
-      ).length;
+      const movementEvents = tierEntries.filter((entry) => outcomeLabel(entry) !== null).length;
 
       return {
         tier,
@@ -177,17 +179,27 @@ function buildTierRows(
     .sort((a, b) => tierRank(a.tier) - tierRank(b.tier));
 }
 
+export function bestRecordedFinish(entries: readonly LeagueTableEntry[]) {
+  return entries
+    .filter((row) => row.played > 0)
+    .sort(
+      (a, b) =>
+        a.pos - b.pos ||
+        competitionLevel(a.season, a.tier) - competitionLevel(b.season, b.tier) ||
+        b.points - a.points ||
+        b.season - a.season
+    )[0];
+}
+
 function buildRecordMarks(
   entries: readonly LeagueTableEntry[],
   formatTierLabel: TierLabelFormatter
 ): TeamDeepRecordMark[] {
-  const bestFinish = entries
-    .slice()
-    .sort((a, b) => a.pos - b.pos || tierRank(a.tier) - tierRank(b.tier) || b.points - a.points)[0];
+  const bestFinish = bestRecordedFinish(entries);
   const mostPoints = maxEntry(entries, (entry) => entry.points);
   const bestGoalDifference = maxEntry(
-    entries,
-    (entry) => entry.goalDifference ?? entry.goalsFor - entry.goalsAgainst
+    entries.filter((entry) => entry.goalDifference !== null),
+    (entry) => entry.goalDifference!
   );
   const mostGoals = maxEntry(entries, (entry) => entry.goalsFor);
   const fewestAgainst = minEntry(entries, (entry) => entry.goalsAgainst);
@@ -206,10 +218,7 @@ function buildRecordMarks(
     bestGoalDifference
       ? recordMark(
           'Best goal difference',
-          signedNumber(
-            bestGoalDifference.goalDifference ??
-              bestGoalDifference.goalsFor - bestGoalDifference.goalsAgainst
-          ),
+          signedNumber(bestGoalDifference.goalDifference!),
           bestGoalDifference,
           formatTierLabel
         )
@@ -240,11 +249,11 @@ function buildPositionBands(entries: readonly LeagueTableEntry[]): TeamDeepPosit
   const titleCount = entries.filter((entry) => entry.pos === 1).length;
   const podiumCount = entries.filter((entry) => entry.pos <= 3).length;
   const topSixCount = entries.filter((entry) => entry.pos <= 6).length;
-  const relegationCount = entries.filter((entry) => entry.wasRelegated).length;
+  const relegationCount = entries.filter(isRelegated).length;
 
   return [
     {
-      label: 'Titles',
+      label: 'First-place finishes',
       count: titleCount,
       detail: `${percentage(titleCount, entries.length)} of tracked rows`,
     },
@@ -287,7 +296,8 @@ function seasonRow(
     goalDifference: entry.goalDifference,
     points: entry.points,
     pointsPerGame: pointsPerGame(entry),
-    movementLabel: movementLabel(entry),
+    movementLabel: outcomeLabel(entry),
+    outcomeStatus: entry.outcomeStatus ?? null,
   };
 }
 
@@ -322,22 +332,6 @@ function minEntry(
   return (
     entries.slice().sort((a, b) => getValue(a) - getValue(b) || b.season - a.season)[0] ?? null
   );
-}
-
-function movementLabel(entry: LeagueTableEntry): string | null {
-  if (entry.wasPromoted) {
-    return 'Promoted';
-  }
-
-  if (entry.wasRelegated) {
-    return 'Relegated';
-  }
-
-  if (entry.wasReprieved) {
-    return 'Reprieved';
-  }
-
-  return null;
 }
 
 function pointsPerGame(entry: LeagueTableEntry): number | null {

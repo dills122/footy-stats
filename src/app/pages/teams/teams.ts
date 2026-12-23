@@ -1,3 +1,4 @@
+import { clubDirectoryGroups } from '@app/utils/club-directory';
 import { ViewportScroller } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -37,52 +38,36 @@ export class Teams {
     initialValue: this.route.snapshot.queryParamMap,
   });
 
-  // Add a computed signal so it automatically re-evaluates once hydrated
   teams = computed<TeamDirectoryItem[]>(() => {
-    const teams = this.store.getTeams();
-    const latestSeason = this.store.getSeasons().at(-1) ?? null;
-    const tableRows = this.store.getFullTable();
+    const latestSeason = this.store.getSeasons().at(-1);
+    const groups = clubDirectoryGroups(this.store.getFullTable());
 
-    return (
-      teams
-        ?.map((team) => {
-          const rows = tableRows.filter((row) => row.teamId === team.id);
-          const seasons = Array.from(new Set(rows.map((row) => row.season))).sort((a, b) => a - b);
-          const tiers = new Set(rows.map((row) => row.tier));
-          const latestRows = latestSeason ? rows.filter((row) => row.season === latestSeason) : [];
-          const isActive = latestRows.length > 0;
-          const status: TeamDirectoryItem['status'] = isActive ? 'active' : 'historical';
-          const hasLineage = team.clubIds.some(
-            (clubId) =>
-              (this.clubMetadataStore.getClubById(clubId)?.derived.relationships ?? []).length
-          );
-          const categories: TeamDirectoryCategory[] = [];
-
-          categories.push(isActive ? 'active' : 'historical');
-          if (tiers.has('tier1')) {
-            categories.push('top-flight');
-          }
-          if (latestRows.some((row) => row.tier === 'tier1')) {
-            categories.push('current-top-flight');
-          }
-          if (seasons.length >= 50) {
-            categories.push('long-run');
-          }
-          if (hasLineage) {
-            categories.push('lineage');
-          }
-
-          return {
-            ...team,
-            categories,
-            firstSeenSeason: seasons[0] ?? null,
-            lastSeenSeason: seasons.at(-1) ?? null,
-            totalSeasonsSeen: seasons.length,
-            status,
-          };
-        })
-        .sort((a, b) => a.name.localeCompare(b.name)) ?? []
-    );
+    return Array.from(groups.values(), (rows): TeamDirectoryItem => {
+      const { clubId, teamId } = rows[0];
+      const club = clubId ? this.clubMetadataStore.getClubById(clubId) : null;
+      const seasons = new Set(rows.map((row) => row.season));
+      const latest = rows.filter((row) => row.season === latestSeason);
+      const status = club?.status?.current ?? (latest.length ? 'active' : 'historical');
+      const categories: TeamDirectoryCategory[] = [];
+      if (status === 'active') categories.push('active');
+      else if (status !== 'unknown') categories.push('historical');
+      if (rows.some((row) => row.tier === 'tier1')) categories.push('top-flight');
+      if (latest.some((row) => row.tier === 'tier1')) categories.push('current-top-flight');
+      const count = club?.derived.totalSeasonsSeen ?? seasons.size;
+      if (count >= 50) categories.push('long-run');
+      if (club?.derived.relationships?.length) categories.push('lineage');
+      return {
+        id: teamId,
+        name: club?.canonicalName ?? this.store.getTeamNameById(teamId),
+        clubIds: clubId ? [clubId] : [],
+        aliases: club?.derived.aliases ?? [],
+        categories,
+        firstSeenSeason: club?.derived.firstSeenSeason ?? Math.min(...seasons),
+        lastSeenSeason: club?.derived.lastSeenSeason ?? Math.max(...seasons),
+        totalSeasonsSeen: count,
+        status,
+      };
+    }).sort((a, b) => a.name.localeCompare(b.name));
   });
 
   selectedLetter = computed(() => {
@@ -99,7 +84,11 @@ export class Teams {
   matchingTeams = computed(() => {
     const query = normalizeClubSearch(this.searchQuery());
     return query
-      ? this.teams().filter((team) => normalizeClubSearchText(team.name).includes(query))
+      ? this.teams().filter((team) =>
+          [team.name, ...(team.aliases ?? [])].some((name) =>
+            normalizeClubSearchText(name).includes(query)
+          )
+        )
       : this.teams();
   });
 
@@ -124,6 +113,9 @@ export class Teams {
       id: team.id,
       name: team.name,
       primaryClubId: team.clubIds[0] ?? '',
+      sourceClubId: team.clubIds[0]
+        ? (this.clubMetadataStore.getClubById(team.clubIds[0])?.clubId ?? team.clubIds[0])
+        : null,
       clubIds: team.clubIds,
       status: team.status,
       categories: team.categories,

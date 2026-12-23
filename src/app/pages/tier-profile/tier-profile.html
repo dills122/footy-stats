@@ -119,7 +119,7 @@
   <section class="profile-panel app-panel dominance-panel">
     <div class="panel-head">
       <h2>Dominance</h2>
-      <span>Titles, podiums, and stays</span>
+      <span>Placings and stays</span>
     </div>
     <div class="dominance-grid">
       @for (card of dominanceCards(); track card.title) {
@@ -212,7 +212,7 @@
             [attr.aria-expanded]="isRaceSectionExpanded('title')"
             (click)="toggleRaceSection('title')"
           >
-            <span>Title races</span>
+            <span>First vs second</span>
             <em>{{ raceRows(profile()!.closeTitleRaces).length }} shown</em>
           </button>
           <div
@@ -258,7 +258,7 @@
             [attr.aria-expanded]="isRaceSectionExpanded('survival')"
             (click)="toggleRaceSection('survival')"
           >
-            <span>Survival races</span>
+            <span>Place above the first relegated club</span>
             <em>{{ raceRows(profile()!.closeSurvivalRaces).length }} shown</em>
           </button>
           <div
@@ -295,7 +295,7 @@
               }
             </div>
             } @else {
-            <p class="empty-copy">No relegation line could be calculated.</p>
+            <p class="empty-copy">No adjacent relegation records.</p>
             }
           </div>
         </section>
@@ -308,7 +308,7 @@
             [attr.aria-expanded]="isRaceSectionExpanded('promotion')"
             (click)="toggleRaceSection('promotion')"
           >
-            <span>Promotion races into {{ tierLabel() }}</span>
+            <span>Last promoted club and next place</span>
             <em>{{ raceRows(profile()!.closePromotionRaces).length }} shown</em>
           </button>
           <div
@@ -346,7 +346,7 @@
               }
             </div>
             } @else {
-            <p class="empty-copy">No promotion line could be calculated from the tier below.</p>
+            <p class="empty-copy">No adjacent promotion records from the tier below.</p>
             }
           </div>
         </section>
@@ -361,7 +361,7 @@
         <span>{{ profile()!.mostSeasons.length }} clubs</span>
       </div>
       <div class="leader-list">
-        @for (row of movementRows(profile()!.mostSeasons); track row.key) {
+        @for (row of profile()!.mostSeasons; track row.key) {
         <div>
           <span>
             @if (row.clubId) {
@@ -413,13 +413,13 @@
     <div class="churn-list">
       @for (row of profile()!.churnSeasons; track row.season + row.tier) {
       <a [routerLink]="['/tables']" [queryParams]="{season: row.season, tier: row.tier}">
-        <strong>{{ seasonLabel(row.season, row.tier) }}</strong>
+        <strong>{{ row.season }}</strong>
         <span>
-          {{ profile()!.sourceTiers.length ? row.promotedIn + ' promoted in' : 'Promotions in
-          untracked' }}
+          {{ row.promotedIn !== null ? row.promotedIn + ' promoted in' : 'Promotions in untracked'
+          }}
         </span>
         <span>{{ row.relegatedOut }} relegated out</span>
-        <em>{{ row.totalMovement }} total</em>
+        <em>{{ row.totalMovement }} tracked</em>
       </a>
       }
     </div>

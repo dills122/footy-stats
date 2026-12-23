@@ -28,25 +28,7 @@ export function buildClubDisplayNamePeriods(
   return periods
     .slice()
     .sort((a, b) => a.startSeason - b.startSeason || a.name.localeCompare(b.name))
-    .reduce<ClubDisplayNamePeriod[]>((acc, period) => {
-      const periodKey = normalizeDisplayName(period.name);
-      const existing = acc.find(
-        (displayPeriod) => normalizeDisplayName(displayPeriod.name) === periodKey
-      );
-
-      if (existing) {
-        existing.startSeason = Math.min(existing.startSeason, period.startSeason);
-        existing.endSeason = Math.max(existing.endSeason, period.endSeason);
-        return acc;
-      }
-
-      acc.push({ ...period, omittedRanges: [] });
-      return acc;
-    }, []);
-}
-
-function normalizeDisplayName(name: string): string {
-  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+    .map((period) => ({ ...period, omittedRanges: [] }));
 }
 
 export function buildClubDerivedGaps(periods: readonly ClubObservedNamePeriod[]): ClubDerivedGap[] {
@@ -65,7 +47,7 @@ export function buildClubDerivedGaps(periods: readonly ClubObservedNamePeriod[])
       return {
         fromSeason,
         toSeason,
-        reason: suspensionLabel ?? 'No official league record in metadata',
+        reason: suspensionLabel ?? 'No table in this archive',
         isOfficialSuspension: Boolean(suspensionLabel),
       };
     })

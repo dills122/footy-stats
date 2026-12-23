@@ -192,6 +192,25 @@ describe('TeamOverview', () => {
     expect(deepStatsLink?.getAttribute('href')).toBe('/teams/alpha%20fc/deep-stats');
   });
 
+  it('keeps uncovered intervals alongside the archive’s explicit gap explanation', () => {
+    component.club = (() => ({
+      history: {
+        absenceExplanations: [{ fromSeason: 2004, toSeason: 2005, reason: 'Recorded reason' }],
+      },
+      derived: {
+        observedNamePeriods: [
+          { name: 'Example', startSeason: 2000, endSeason: 2001 },
+          { name: 'Example', startSeason: 2007, endSeason: 2008 },
+        ],
+      },
+    })) as unknown as typeof component.club;
+    expect(component.gapRows()).toMatchObject([
+      { fromSeason: 2002, toSeason: 2003 },
+      { fromSeason: 2004, toSeason: 2005, reason: 'Recorded reason' },
+      { fromSeason: 2006, toSeason: 2006 },
+    ]);
+  });
+
   it('labels identity periods ending in the latest tracked season as full seasons', () => {
     component.latestDataSeason = (() => 2025) as typeof component.latestDataSeason;
 

@@ -1,12 +1,12 @@
-import { CommonModule } from '@angular/common';
-import { Component, inject, Input, OnChanges } from '@angular/core';
+import { Component, Input, OnChanges } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LeagueStore } from '@app/store/league.store';
-import { LeagueTableView } from '@app/types';
+import type { LeagueTableView } from '@app/types';
+import { isRelegated, outcomeLabel } from '@app/utils/season-outcome';
 
 export interface ClubNameReference {
   name: string;
   clubId: string | null;
+  chipClass?: string;
 }
 
 const MOVEMENT_TEAM_PREVIEW_LIMIT = 4;
@@ -15,55 +15,50 @@ const MOVEMENT_TEAM_PREVIEW_LIMIT = 4;
   selector: 'app-season-summary-card',
   templateUrl: './season-summary-card.html',
   styleUrl: './season-summary-card.scss',
-  imports: [CommonModule, RouterLink],
+  imports: [RouterLink],
 })
 export class SeasonSummaryCardComponent implements OnChanges {
-  store = inject(LeagueStore);
   @Input() tableData: LeagueTableView[] = [];
   @Input() showHeading = true;
 
-  champion?: ClubNameReference;
-  topScoringTeam?: ClubNameReference;
-  bestDefense?: ClubNameReference;
+  protected awards: { label: string; teams: LeagueTableView[] }[] = [];
   avgGoalsPerGame?: number;
-  promotedTeams: ClubNameReference[] = [];
-  relegatedTeams: ClubNameReference[] = [];
-  promotedExpanded = false;
-  relegatedExpanded = false;
+  protected outcomes: { label: string; teams: ClubNameReference[]; expanded: boolean }[] = [];
 
   ngOnChanges(): void {
-    this.promotedExpanded = false;
-    this.relegatedExpanded = false;
     // Keep withdrawn clubs in the standings, but don't count them as record holders.
     const eligible = this.tableData.filter((team) => team.played > 0);
-    this.champion = this.tableEntryReference(eligible.slice().sort((a, b) => a.pos - b.pos)[0]);
-    this.topScoringTeam = this.tableEntryReference(
-      eligible.slice().sort((a, b) => b.goalsFor - a.goalsFor)[0]
-    );
-    this.bestDefense = this.tableEntryReference(
-      eligible.slice().sort((a, b) => a.goalsAgainst - b.goalsAgainst)[0]
-    );
+    const mostGoals = Math.max(...eligible.map((team) => team.goalsFor));
+    const fewestConceded = Math.min(...eligible.map((team) => team.goalsAgainst));
+    const scorers = eligible.filter((team) => team.goalsFor === mostGoals);
+    this.awards = [
+      { label: 'First place', teams: eligible.filter((team) => team.pos === 1) },
+      { label: scorers.length > 1 ? 'Top scoring teams' : 'Top scoring team', teams: scorers },
+      {
+        label: 'Best defense',
+        teams: eligible.filter((team) => team.goalsAgainst === fewestConceded),
+      },
+    ];
 
     const totalGoals = eligible.reduce((sum, team) => sum + team.goalsFor, 0);
     // Each fixture appears in both clubs' played totals.
     const fixtures = this.tableData.reduce((sum, team) => sum + team.played, 0) / 2;
     this.avgGoalsPerGame = fixtures > 0 ? Number((totalGoals / fixtures).toFixed(2)) : undefined;
 
-    if (!this.tableData.length) {
-      this.promotedTeams = [];
-      this.relegatedTeams = [];
-      return;
+    // Row identities are season-specific, even when different clubs shared a name.
+    const groups = new Map<string, ClubNameReference[]>();
+    for (const row of this.tableData) {
+      const label = outcomeLabel(row);
+      if (!label) continue;
+      const teams = groups.get(label) ?? [];
+      teams.push({
+        name: row.teamName,
+        clubId: row.clubId,
+        chipClass: row.wasPromoted ? 'chip-up' : isRelegated(row) ? 'chip-down' : '',
+      });
+      groups.set(label, teams);
     }
-    const { season, tier } = this.tableData[0];
-    const { promoted, relegated } = this.store.getPromotionRelegationInfo(season, tier);
-    this.promotedTeams = promoted.map((team) => ({
-      name: team.name,
-      clubId: team.clubIds[0] ?? null,
-    }));
-    this.relegatedTeams = relegated.map((team) => ({
-      name: team.name,
-      clubId: team.clubIds[0] ?? null,
-    }));
+    this.outcomes = Array.from(groups, ([label, teams]) => ({ label, teams, expanded: false }));
   }
 
   movementPreviewTeams(teams: readonly ClubNameReference[]): readonly ClubNameReference[] {
@@ -79,21 +74,5 @@ export class SeasonSummaryCardComponent implements OnChanges {
     expanded: boolean
   ): readonly ClubNameReference[] {
     return expanded ? teams : this.movementPreviewTeams(teams);
-  }
-
-  togglePromotedExpanded() {
-    this.promotedExpanded = !this.promotedExpanded;
-  }
-
-  toggleRelegatedExpanded() {
-    this.relegatedExpanded = !this.relegatedExpanded;
-  }
-
-  private tableEntryReference(entry: LeagueTableView | undefined): ClubNameReference | undefined {
-    if (!entry) return undefined;
-    return {
-      name: entry.teamName,
-      clubId: entry.clubId,
-    };
   }
 }

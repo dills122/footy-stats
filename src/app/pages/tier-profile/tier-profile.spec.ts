@@ -62,9 +62,9 @@ describe('TierProfile', () => {
     expect(element.textContent).toContain('Close Seasons');
     expect(element.textContent).toContain('Era View');
     expect(element.textContent).toContain('Dominance');
-    expect(element.textContent).toContain('Most titles');
+    expect(element.textContent).toContain('First-place finishes');
     expect(element.textContent).toContain('Top-three finishes');
-    expect(element.textContent).toContain('2 titles');
+    expect(element.textContent).toContain('2 first places');
     expect(element.textContent).toContain('2 seasons (2020-2021)');
     expect(element.textContent).not.toContain('Regional Third Division data');
   });
@@ -94,11 +94,11 @@ describe('TierProfile', () => {
       ]);
       expect(card.querySelector('small')?.textContent).toBe('Next: Arsenal');
     }
-    expect(cards[0].querySelector('strong')?.textContent).toContain('2 titles');
+    expect(cards[0].querySelector('strong')?.textContent).toContain('2 first places');
     expect(
       component
         .exportRows()
-        .filter((row) => row['section'] === 'Most titles')
+        .filter((row) => row['section'] === 'First-place finishes')
         .map((row) => row['rank'])
     ).toEqual([1, 1, 3]);
   });
@@ -112,6 +112,26 @@ describe('TierProfile', () => {
     queryParamMap$.next(convertToParamMap({ era: 'goal-average' }));
     fixture.detectChanges();
     expect(element.querySelectorAll('.dominance-card')[3].querySelector('small')).toBeNull();
+  });
+
+  it('lists every club counted in Most Seasons and preserves joint race rankings in exports', () => {
+    const table = Array.from({ length: 8 }, (_, i) =>
+      row('Club ' + i, i + 1, 70 - i, 60, 40, false, false)
+    );
+    store.hydrate({ seasons: { 2020: { tier1: table }, 2021: { tier1: table.slice(0, 2) } } });
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const card = Array.from(element.querySelectorAll('h2'))
+      .find((h) => h.textContent === 'Most Seasons')!
+      .closest('section')!;
+    expect(card.querySelector('.panel-head span')?.textContent).toContain('8 clubs');
+    expect(card.querySelectorAll('.leader-list > div')).toHaveLength(8);
+    expect(
+      component
+        .exportRows()
+        .filter((r) => r['section'] === 'First vs second')
+        .map((r) => r['rank'])
+    ).toEqual([1, 1]);
   });
 
   it('links close races to the selected table archive season', () => {
@@ -181,7 +201,7 @@ describe('TierProfile', () => {
   it('collapses secondary close season sections by default', () => {
     const element: HTMLElement = fixture.nativeElement;
     const survivalToggle = Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find(
-      (button) => button.textContent?.includes('Survival races')
+      (button) => button.textContent?.includes('Place above the first relegated club')
     );
     const survivalList = element.querySelector<HTMLElement>('#survival-race-list');
 

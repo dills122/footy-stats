@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { readArchiveTables } from '@app/utils/archive-tables';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
@@ -56,6 +58,35 @@ describe('LeagueTablesViewer', () => {
   afterEach(() => {
     fixture.destroy();
     jest.useRealTimers();
+  });
+
+  it('preserves every bundled table position and source field in the viewer and export', () => {
+    const archive = readArchiveTables(JSON.parse(readFileSync('src/assets/seasons.json', 'utf8')));
+    store.hydrateTables(archive);
+    for (const [season, competitions] of archive) {
+      for (const [tier, { rows }] of competitions) {
+        if (!rows.length) continue;
+        const expected = rows.slice().sort((a, b) => a.pos - b.pos);
+        queryParamMap$.next(convertToParamMap({ season: String(season), tier }));
+        const displayed = component.currentTable();
+        const exported = component.exportRows();
+        expect(displayed?.length).toBe(expected.length);
+        expect(exported.length).toBe(expected.length);
+        for (const [i, source] of expected.entries()) {
+          const row = displayed![i];
+          const download = exported[i];
+          for (const [key, value] of Object.entries(source)) {
+            const field = key === 'team' ? 'teamName' : key;
+            const column = key === 'pos' ? 'position' : field;
+            if (row[field as keyof typeof row] !== value || download[column] !== value) {
+              throw new Error(
+                `${season} ${tier} ${source.team} ${key} differs from the archived value ${value}`
+              );
+            }
+          }
+        }
+      }
+    }
   });
 
   it('should create', () => {
@@ -280,6 +311,62 @@ describe('LeagueTablesViewer', () => {
     expect(component.exportSummary()).toMatchObject({ competition: 'The Football League' });
     expect(component.exportRows()[0]).toMatchObject({ competition: 'The Football League' });
     expect(component.dataIssueContext()).toMatchObject({ competition: 'The Football League' });
+  });
+
+  it('preserves archived places, ties and gaps in the table, summary and export', () => {
+    const rows = [
+      { ...tableRow('Crewe Alexandra', 2), played: 37, points: 69, goalDifference: 24 },
+      { ...tableRow('Swindon Town'), played: 36, points: 69, goalDifference: 23 },
+      { ...tableRow('Level FC', 2), points: 71, goalDifference: 0 },
+      { ...tableRow('Other Town', 5), points: 68, goalDifference: -2 },
+    ];
+    store.hydrate({ seasons: { 2019: { tier4: rows } } });
+    fixture.detectChanges();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const displayed = element.querySelectorAll('.app-data-row');
+    const expected = [
+      [1, 'Swindon Town'],
+      [2, 'Crewe Alexandra'],
+      [2, 'Level FC'],
+      [5, 'Other Town'],
+    ];
+    expect(
+      Array.from(displayed, (row) => [
+        Number(row.querySelector('.rank')?.textContent),
+        row.querySelector('.team-col')?.textContent?.trim(),
+      ])
+    ).toEqual(expected);
+    expect(displayed[3].classList.contains('row-top')).toBe(false);
+    expect(element.querySelector('.facts dd')?.textContent?.trim()).toBe('Swindon Town');
+    expect(component.exportRows().map((row) => [row['position'], row['teamName']])).toEqual(
+      expected
+    );
+    expect(store.getFullTable(2019, 'tier4').map((row) => row.pos)).toEqual([2, 1, 2, 5]);
+  });
+
+  it('distinguishes absent and zero goal differences and exports archived outcomes', () => {
+    const rows = [
+      {
+        ...tableRow('Town'),
+        goalDifference: null,
+        outcomeStatus: 're-elected',
+        wasReElected: true,
+      },
+      { ...tableRow('City', 2), goalDifference: 0, isExpansionTeam: true },
+    ];
+    store.hydrate({ seasons: { 1926: { tier2: rows } } });
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(
+      Array.from(element.querySelectorAll('td.mat-column-goalDifference'), (cell) =>
+        cell.textContent?.trim()
+      )
+    ).toEqual(['—', '0']);
+    expect(component.exportRows()).toMatchObject([
+      { goalDifference: null, outcomeStatus: 're-elected', wasReElected: true },
+      { goalDifference: 0, isExpansionTeam: true },
+    ]);
   });
 
   it('replaces loading placeholders with a retry action after a failed download', () => {

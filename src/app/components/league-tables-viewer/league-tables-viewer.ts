@@ -1,3 +1,4 @@
+import { ClubMetadataStore } from '@app/store/club-metadata.store';
 import { isCompetitionKey } from '@app/utils/competition-level';
 import { CommonModule } from '@angular/common';
 import { Component, computed, effect, inject, OnDestroy, signal } from '@angular/core';
@@ -81,6 +82,7 @@ const TABLE_DATA_NOTICES: TableDataNoticeDefinition[] = [
 export class LeagueTablesViewerComponent implements OnDestroy {
   protected readonly formatSeason = formatSeason;
   store = inject(LeagueStore);
+  private readonly clubMetadata = inject(ClubMetadataStore);
   protected readonly loadStatus = inject(DataLoaderService).loadStatus;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -188,10 +190,13 @@ export class LeagueTablesViewerComponent implements OnDestroy {
     const table = this.store.getFullTable(year, league);
     if (!table.length) return null;
 
-    return table.map((entry) => ({
-      ...entry,
-      teamName: this.store.getTeamNameById(entry.teamId),
-    }));
+    // Keep the archive's ranking rules and ties across the display and every export.
+    return table
+      .map((entry) => ({
+        ...entry,
+        teamName: this.store.getTeamNameById(entry.teamId),
+      }))
+      .sort((a, b) => a.pos - b.pos);
   });
 
   currentCompetitionName = computed(() => this.competitionName(this.selectedLeague()));
@@ -321,31 +326,33 @@ export class LeagueTablesViewerComponent implements OnDestroy {
     rows: this.currentTable()?.length ?? 0,
   }));
   exportRows = computed<ExportRow[]>(() =>
-    (this.currentTable() ?? [])
-      .slice()
-      .sort((a, b) => b.points - a.points || (b.goalDifference ?? 0) - (a.goalDifference ?? 0))
-      .map((row, index) => ({
-        position: index + 1,
-        season: row.season,
-        tier: row.tier,
-        competition: this.currentCompetitionName(),
-        teamName: row.teamName,
-        clubId: row.clubId,
-        played: row.played,
-        won: row.won,
-        drawn: row.drawn,
-        lost: row.lost,
-        goalsFor: row.goalsFor,
-        goalsAgainst: row.goalsAgainst,
-        goalDifference: row.goalDifference,
-        goalAverage: row.goalAverage,
-        points: row.points,
-        wasPromoted: row.wasPromoted,
-        wasRelegated: row.wasRelegated,
-        wasReElected: row.wasReElected,
-        wasReprieved: row.wasReprieved,
-        notes: row.notes,
-      }))
+    (this.currentTable() ?? []).map((row) => ({
+      position: row.pos,
+      season: row.season,
+      tier: row.tier,
+      competition: this.currentCompetitionName(),
+      teamName: row.teamName,
+      clubId: row.clubId,
+      sourceClubId: row.clubId
+        ? (this.clubMetadata.getClubById(row.clubId)?.clubId ?? row.clubId)
+        : null,
+      played: row.played,
+      won: row.won,
+      drawn: row.drawn,
+      lost: row.lost,
+      goalsFor: row.goalsFor,
+      goalsAgainst: row.goalsAgainst,
+      goalDifference: row.goalDifference,
+      goalAverage: row.goalAverage,
+      points: row.points,
+      wasPromoted: row.wasPromoted,
+      wasRelegated: row.wasRelegated,
+      isExpansionTeam: row.isExpansionTeam,
+      wasReElected: row.wasReElected,
+      wasReprieved: row.wasReprieved,
+      outcomeStatus: row.outcomeStatus ?? null,
+      notes: row.notes,
+    }))
   );
   exportFilename = computed(
     () => `footy-stats-table-${this.selectedYear() ?? 'season'}-${this.selectedLeague() ?? 'tier'}`

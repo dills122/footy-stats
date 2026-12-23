@@ -30,6 +30,7 @@ describe('Tier performance records', () => {
   it('excludes inactive clubs from records while preserving the table and joint leaders', () => {
     const data = profile([row(1, 40, 21), row(2, 40, 21), row(3, 0, 0)]);
     expect(data.totalRows).toBe(3);
+    expect(data.seasonCompetitiveness).toMatchObject([{ teamCount: 3, lastName: 'Club 3' }]);
     expect(
       data.notableSeasons.filter((m) => m.label === 'Fewest goals against').map((m) => m.teamName)
     ).toEqual(['Club 1', 'Club 2']);

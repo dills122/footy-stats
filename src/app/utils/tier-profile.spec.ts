@@ -69,7 +69,11 @@ describe('buildTierProfileData', () => {
       expect.objectContaining({ tier: 'tier4', value: '90' })
     );
     expect(third.promotionInCount).toBe(1);
-    expect(third.churnSeasons[0]).toMatchObject({ season: 1957, relegatedOut: 2, promotedIn: 0 });
+    expect(third.churnSeasons[0]).toMatchObject({
+      season: 1957,
+      relegatedOut: 2,
+      promotedIn: null,
+    });
     const fourth = buildTierProfileData(entries, 'tier4', (id) => teams[id]);
     expect(fourth.seasons).toEqual([1958]);
     expect(fourth.totalRows).toBe(1);
@@ -103,18 +107,18 @@ describe('buildTierProfileData', () => {
     expect(profile.closeTitleRaces.find((race) => race.season === 2020)).toMatchObject({
       season: 2020,
       gap: 0,
-      tieBreakerGap: 8,
+      tieBreakerGap: null,
       primaryName: 'Alpha FC',
       secondaryName: 'Bravo Town',
-      detail: 'level on points and GD / +8 goals scored',
+      detail: 'level on points',
     });
     expect(profile.closeTitleRaces.find((race) => race.season === 1975)).toMatchObject({
       season: 1975,
       gap: 0,
-      tieBreakerGap: 0.25,
+      tieBreakerGap: null,
       primaryName: 'Alpha FC',
       secondaryName: 'Bravo Town',
-      detail: 'level on points / +0.25 goal average',
+      detail: 'level on points',
     });
     expect(profile.closeTitleRaces.find((race) => race.season === 2022)).toMatchObject({
       season: 2022,
@@ -122,32 +126,126 @@ describe('buildTierProfileData', () => {
       tieBreakerGap: null,
       primaryName: 'Alpha FC',
       secondaryName: 'Bravo Town',
-      detail: 'level on points, GD, and goals scored / head-to-head or playoff',
+      detail: 'level on points',
     });
     expect(profile.closeSurvivalRaces[0]).toMatchObject({
       season: 2020,
       gap: 0,
-      tieBreakerGap: 11,
+      tieBreakerGap: null,
       primaryName: 'Delta United',
       secondaryName: 'Echo Rovers',
-      detail: 'level on points / +11 GD',
+      detail: 'level on points',
     });
     expect(profile.closePromotionRaces[0]).toMatchObject({
       season: 2020,
       gap: 0,
-      tieBreakerGap: 6,
+      tieBreakerGap: null,
       primaryName: 'Delta United',
       secondaryName: 'Echo Rovers',
-      detail: 'level on points / +6 GD',
+      detail: 'level on points',
     });
+  });
+
+  it.each([
+    [1963, 60, 29, 55],
+    [1996, 87, 33, 34],
+    [2019, 69, 23, 24],
+  ])(
+    'uses archived rank without guessing the %i tie-break rule',
+    (season, points, first, second) => {
+      const entries = [
+        row(season, 'tier4', 2, 2, points, second + 30, 30, false, false),
+        row(season, 'tier4', 1, 1, points, first + 30, 30, false, false),
+      ];
+      const profile = buildTierProfileData(entries, 'tier4', (id) => teams[id]);
+      expect(profile.closeTitleRaces).toMatchObject([
+        {
+          primaryName: 'Alpha FC',
+          secondaryName: 'Bravo Town',
+          detail: 'level on points',
+          tieBreakerGap: null,
+        },
+      ]);
+    }
+  );
+
+  it('preserves signed deficits and ranks close races by distance, including fewer games played', () => {
+    const entries = [
+      { ...row(2019, 'tier6', 1, 1, 64, 63, 39, false, true), played: 32 },
+      { ...row(2019, 'tier6', 2, 2, 66, 52, 28, false, false), played: 34 },
+      row(2018, 'tier6', 2, 1, 71, 70, 40, false, true),
+      row(2018, 'tier6', 1, 2, 70, 76, 34, false, false),
+      row(2019, 'tier5', 3, 1, 80, 78, 28, false, false),
+    ];
+    const profile = buildTierProfileData(entries, 'tier6', (id) => teams[id]);
+    expect(profile.closeTitleRaces).toMatchObject([
+      { season: 2018, gap: 1, detail: '1 pt' },
+      { season: 2019, gap: -2, detail: '2 fewer points', primaryName: 'Alpha FC' },
+    ]);
+    expect(profile.seasonCompetitiveness[1]).toMatchObject({
+      championName: 'Alpha FC',
+      titleGap: -2,
+      midTableGap: -2,
+      fullTableSpread: -2,
+    });
+    expect(
+      buildTierProfileData(entries, 'tier5', (id) => teams[id]).closePromotionRaces[0]
+    ).toMatchObject({ primaryName: 'Alpha FC', gap: -2, detail: '2 fewer points' });
+  });
+
+  it.each([
+    [2, 3],
+    [1, 3],
+    [1, 1],
+    [1, 2, 2],
+  ])('does not invent first or second when ranks are missing or shared (%i, %i)', (...places) => {
+    const entries = places.map((pos, index) =>
+      row(2019, 'tier6', index + 1, pos, 64, 63, 39, false, false)
+    );
+    const profile = buildTierProfileData(entries, 'tier6', (id) => teams[id]);
+    expect(profile.closeTitleRaces).toEqual([]);
+    expect(profile.seasonCompetitiveness).toEqual([]);
+    expect(profile.notableSeasons.some((entry) => entry.label.includes('lead'))).toBe(false);
+    expect(profile.mostTitles.length).toBe(places.filter((p) => p === 1).length);
+  });
+
+  it('excludes unplayed leaders from races and missing goal differences from records', () => {
+    const entries = [
+      { ...row(2019, 'tier6', 1, 1, 0, 0, 0, false, false), played: 0 },
+      { ...row(2019, 'tier6', 2, 2, 64, 63, 39, false, true), goalDifference: null },
+      { ...row(2019, 'tier6', 3, 3, 66, 52, 28, false, false), goalDifference: -1 },
+    ];
+    const profile = buildTierProfileData(entries, 'tier6', (id) => teams[id]);
+    expect(profile.closeTitleRaces).toEqual([]);
+    expect(profile.seasonCompetitiveness).toEqual([]);
+    expect(
+      profile.notableSeasons.find((entry) => entry.label === 'Best goal difference')
+    ).toMatchObject({ teamName: 'Charlie City', value: '-1' });
+  });
+
+  it('respects a recorded reprieve in totals, race boundaries and turnover', () => {
+    const entries = [
+      row(2021, 'tier1', 1, 1, 64, 63, 39, false, false),
+      { ...row(2021, 'tier1', 2, 2, 62, 60, 39, true, false), wasReprieved: true },
+      row(2021, 'tier1', 3, 3, 58, 50, 39, true, false),
+    ];
+    const profile = buildTierProfileData(entries, 'tier1', (id) => teams[id]);
+    expect(profile.relegationOutCount).toBe(1);
+    expect(profile.mostRelegationsOut).toMatchObject([{ name: 'Charlie City' }]);
+    expect(profile.closeSurvivalRaces).toMatchObject([
+      { primaryName: 'Bravo Town', secondaryName: 'Charlie City' },
+    ]);
+    expect(profile.churnSeasons).toMatchObject([
+      { promotedIn: null, relegatedOut: 1, totalMovement: 1 },
+    ]);
   });
 
   it('builds dominance leaders for titles, top-three finishes, and continuous stays', () => {
     const profile = buildTierProfileData(fixtureEntries(), 'tier1', (teamId) => teams[teamId]);
 
     expect(profile.mostTitles.map((row) => [row.name, row.count, row.detail])).toEqual([
-      ['Alpha FC', 3, '3 titles'],
-      ['Bravo Town', 1, '1 title'],
+      ['Alpha FC', 3, '3 first places'],
+      ['Bravo Town', 1, '1 first place'],
     ]);
     expect(profile.mostTopThreeFinishes.slice(0, 3).map((row) => [row.name, row.detail])).toEqual([
       ['Alpha FC', '4 top-three finishes'],

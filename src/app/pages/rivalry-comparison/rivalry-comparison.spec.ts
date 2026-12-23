@@ -56,9 +56,11 @@ describe('RivalryComparison', () => {
     }).compileComponents();
 
     store = TestBed.inject(LeagueStore);
-    store.hydrate(rivalryFixture(), (teamName: string) =>
-      teamName.startsWith('Birmingham') ? 'birmingham-city' : `${teamName.toLowerCase()} id`
-    );
+    store.hydrate(rivalryFixture(), (teamName: string) => {
+      if (teamName.startsWith('Birmingham')) return 'birmingham-city';
+      if (teamName === 'Woolwich Arsenal') return 'arsenal id';
+      return `${teamName.toLowerCase()} id`;
+    });
     fixture = TestBed.createComponent(RivalryComparison);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -215,6 +217,56 @@ describe('RivalryComparison', () => {
       dataIndex: 2,
     });
     expect(readings[0].textContent).toContain('2022/23 · Tottenham Hotspur');
+  });
+
+  it('uses the archived club identity and recorded rank even when the runner-up has more points', () => {
+    store.hydrate(
+      {
+        seasons: {
+          1920: { tier1: [row('Old Town', 1, 64), row('Rovers', 2, 66)] },
+          1990: { tier1: [row('New Town', 4, 42), row('Rovers', 1, 75)] },
+        },
+      },
+      (name) => (name.endsWith('Town') ? 'town' : 'rovers')
+    );
+    params.next(convertToParamMap({ first: 'New Town', second: 'Rovers' }));
+    fixture.detectChanges();
+    expect(component.comparisonRows()).toMatchObject([
+      { season: 1990, first: { teamName: 'New Town', position: 4 }, leader: 'second' },
+      {
+        season: 1920,
+        first: { teamName: 'Old Town', position: 1 },
+        leader: 'first',
+        pointsGap: -2,
+      },
+    ]);
+  });
+
+  it('compares only the selected namesake and shows its season-specific identity', () => {
+    store.hydrate(
+      {
+        seasons: {
+          1950: { tier3: [row('Gateshead', 4, 54), row('Rovers', 6, 52)] },
+          1951: { tier3: [row('Gateshead', 1, 60), row('Rovers', 5, 44)] },
+          2025: { tier5: [row('Gateshead', 2, 71), row('Rovers', 1, 78)] },
+        },
+      },
+      (name, year) => {
+        if (name === 'Rovers') return 'rovers';
+        return year < 1960 ? 'gateshead 1899' : 'gateshead';
+      }
+    );
+    params.next(convertToParamMap({ first: 'Gateshead', second: 'Rovers' }));
+    fixture.detectChanges();
+    expect(component.comparisonRows()).toMatchObject([
+      { season: 2025, first: { clubId: 'gateshead' }, leader: 'second' },
+    ]);
+    params.next(convertToParamMap({ first: 'Gateshead (1950–1951)', second: 'Rovers' }));
+    fixture.detectChanges();
+    expect(component.comparisonRows()).toMatchObject([
+      { season: 1951, first: { clubId: 'gateshead 1899' }, leader: 'first' },
+      { season: 1950, first: { clubId: 'gateshead 1899' }, leader: 'first' },
+    ]);
   });
 
   it('keeps parallel divisions on one level without ranking teams across tables', () => {

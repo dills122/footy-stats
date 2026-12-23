@@ -143,6 +143,7 @@ export class LeagueDeepStats {
       tier: this.tierId(),
       competition: this.tierLabel(),
       seasonRange: this.seasonRangeLabel(),
+      placementBasis: 'First and second place follow the archived standings.',
       rows: profile?.totalRows ?? 0,
       seasons: profile?.seasons.length ?? 0,
       uniqueClubs: profile?.uniqueClubCount ?? 0,
@@ -170,10 +171,10 @@ export class LeagueDeepStats {
       );
     };
     const addRaces = (section: string, races: readonly TierRaceRow[]) => {
-      races.forEach((row, index) =>
+      races.forEach((row) =>
         rows.push({
           section,
-          rank: index + 1,
+          rank: races.findIndex((other) => Math.abs(other.gap) === Math.abs(row.gap)) + 1,
           season: row.season,
           competition: this.store.getCompetitionName(row.season, row.tier),
           gap: row.gap,
@@ -188,13 +189,13 @@ export class LeagueDeepStats {
     };
 
     addClubTotals('Most seasons', profile.mostSeasons);
-    addClubTotals('Most titles', profile.mostTitles);
+    addClubTotals('First-place finishes', profile.mostTitles);
     addClubTotals('Top-three finishes', profile.mostTopThreeFinishes);
     addClubTotals('Promotions in', profile.mostPromotionsIn);
     addClubTotals('Relegations out', profile.mostRelegationsOut);
-    addRaces('Close title races', profile.closeTitleRaces);
-    addRaces('Close survival races', profile.closeSurvivalRaces);
-    addRaces('Close promotion races', profile.closePromotionRaces);
+    addRaces('First vs second', profile.closeTitleRaces);
+    addRaces('Place above highest-ranked relegated club', profile.closeSurvivalRaces);
+    addRaces('Place below lowest-ranked promoted club', profile.closePromotionRaces);
     profile.seasonCompetitiveness.forEach((row) =>
       rows.push({
         section: 'Season competitiveness',
@@ -222,7 +223,7 @@ export class LeagueDeepStats {
       rows.push({
         section: 'High-churn seasons',
         season: row.season,
-        promotedIn: row.promotedIn,
+        promotedIn: row.promotedIn ?? 'Untracked',
         relegatedOut: row.relegatedOut,
         totalMovement: row.totalMovement,
       })
@@ -329,6 +330,11 @@ export class LeagueDeepStats {
     };
   });
   competitivenessChartRows = computed(() => this.profile()?.seasonCompetitiveness ?? []);
+  protected readonly hasNegativeGap = computed(() =>
+    this.competitivenessChartRows().some(
+      (row) => row.titleGap < 0 || row.midTableGap < 0 || row.fullTableSpread < 0
+    )
+  );
   competitivenessChartOptions = computed<EChartsCoreOption>(() => {
     const rows = this.competitivenessChartRows();
 
@@ -421,7 +427,7 @@ export class LeagueDeepStats {
           : [],
       series: [
         {
-          name: 'Title gap',
+          name: 'First to second',
           type: 'line',
           data: rows.map((row) => row.titleGap),
           showSymbol: false,
@@ -438,7 +444,7 @@ export class LeagueDeepStats {
           },
         },
         {
-          name: 'Champion to middle',
+          name: 'First to middle',
           type: 'line',
           data: rows.map((row) => row.midTableGap),
           showSymbol: false,
@@ -455,7 +461,7 @@ export class LeagueDeepStats {
           },
         },
         {
-          name: 'Champion to last',
+          name: 'First to last',
           type: 'line',
           data: rows.map((row) => row.fullTableSpread),
           showSymbol: false,

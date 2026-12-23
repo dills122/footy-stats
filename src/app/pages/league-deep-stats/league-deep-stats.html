@@ -122,7 +122,7 @@
         </section>
 
         <section>
-          <h3>Most titles</h3>
+          <h3>First-place finishes</h3>
           <div class="rank-list">
             @for (row of leaderRows(profile()!.mostTitles); track row.key) {
             <div>
@@ -223,7 +223,7 @@
     </div>
     <div class="race-table-grid">
       <section>
-        <h3>Title races</h3>
+        <h3>First vs second</h3>
         <div class="deep-table">
           @for (row of raceRows(profile()!.closeTitleRaces); track row.season + row.tier) {
           <div class="race-row">
@@ -255,7 +255,7 @@
         </div>
       </section>
       <section>
-        <h3>Survival races</h3>
+        <h3>Place above the first relegated club</h3>
         <div class="deep-table">
           @for (row of raceRows(profile()!.closeSurvivalRaces); track row.season + row.tier) {
           <div class="race-row">
@@ -287,7 +287,7 @@
         </div>
       </section>
       <section>
-        <h3>Promotion races</h3>
+        <h3>Last promoted club and next place</h3>
         <div class="deep-table">
           @for (row of raceRows(profile()!.closePromotionRaces); track row.season + row.tier) {
           <div class="race-row">
@@ -328,13 +328,19 @@
       <span>points gaps by season</span>
       <ng-container *ngTemplateOutlet="backToTop" />
     </div>
+    @if (hasNegativeGap()) {
+    <p>
+      A negative gap means the first-placed club earned fewer points than the club being compared.
+      Positions follow the archived table.
+    </p>
+    }
     <div
       echarts
       class="competitiveness-chart"
       [options]="competitivenessChartOptions()"
       [autoResize]="true"
       role="img"
-      aria-label="Title gap and table compression by season"
+      aria-label="First to second and table compression by season"
     ></div>
     <details class="app-disclosure">
       <summary>Competitiveness data</summary>
@@ -343,7 +349,7 @@
         <thead>
           <tr>
             <th scope="col">Season</th>
-            <th scope="col">Title gap</th>
+            <th scope="col">First to second</th>
             <th scope="col">Mid-table gap</th>
             <th scope="col">Full spread</th>
           </tr>
@@ -409,13 +415,13 @@
     <div class="churn-table">
       @for (row of topRows(profile()!.churnSeasons, 16); track row.season + row.tier) {
       <a [routerLink]="['/tables']" [queryParams]="{season: row.season, tier: row.tier}">
-        <strong>{{ seasonLabel(row.season, row.tier) }}</strong>
+        <strong>{{ row.season }}</strong>
         <span>
-          {{ profile()!.sourceTiers.length ? row.promotedIn + ' promoted in' : 'Promotions in
-          untracked' }}
+          {{ row.promotedIn !== null ? row.promotedIn + ' promoted in' : 'Promotions in untracked'
+          }}
         </span>
         <span>{{ row.relegatedOut }} relegated out</span>
-        <em>{{ row.totalMovement }} total</em>
+        <em>{{ row.totalMovement }} tracked</em>
       </a>
       }
     </div>

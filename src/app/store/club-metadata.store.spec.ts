@@ -84,6 +84,32 @@ describe('ClubMetadataStore', () => {
     expect(lookups()).toEqual([null, null, null, null]);
   });
 
+  it('preserves supplied IDs while keeping route keys and season joins stable', () => {
+    store.hydrate({
+      ...clubMetadataDocument,
+      clubs: { 'alpha fc': { ...clubMetadataDocument.clubs['alpha fc'], clubId: 'alpha-fc' } },
+    });
+    expect(store.getClubById('alpha fc')).toMatchObject({
+      clubId: 'alpha-fc',
+      clubKey: 'alpha fc',
+    });
+    expect(store.getClubById('alpha-fc')).toBe(store.getClubById('alpha fc'));
+    expect(store.getClubByTeamSeason('Alpha FC', 2020)?.clubId).toBe('alpha-fc');
+  });
+
+  it('leaves a shared name unresolved without a season', () => {
+    const original = clubMetadataDocument.clubs['alpha fc'];
+    store.hydrate({
+      ...clubMetadataDocument,
+      clubs: {
+        alpha: original,
+        other: { ...original, derived: { ...original.derived, observedNames: [] } },
+      },
+    });
+    expect(store.getClubByAlias('Alpha FC')).toBeNull();
+    expect(store.getClubByTeamSeason('Alpha FC', 2021)?.clubId).toBe('alpha');
+  });
+
   it('hydrates metadata and builds stable lookup indexes', () => {
     expect(store.getGeneratedAt()).toBe('2026-06-13T01:33:52.882Z');
     expect(store.getClubById('alpha fc')?.canonicalName).toBe('Alpha FC');
