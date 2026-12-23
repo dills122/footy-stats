@@ -7,6 +7,7 @@ import { LeagueStore } from '../league.store';
 import type { InstalledDataBundle } from './data-bundle.models';
 import { DataOverrideStorage } from './data-override-storage';
 import { DataLoaderService } from './hydrate-store-json';
+import shippedData from './shipped-data.json';
 
 describe('DataLoaderService', () => {
   let service: DataLoaderService;
@@ -96,9 +97,29 @@ describe('DataLoaderService', () => {
     expect(service.showLoadingState()).toBe(false);
   });
 
-  it('hydrates a stored local override without fetching shipped data', async () => {
+  it.each(['v0.1.0', shippedData.version])(
+    'ignores an outdated or duplicate saved archive %s',
+    async (version) => {
+      overrideBundle = installedBundle({
+        version,
+        generatedAt: '2099-01-01T00:00:00.000Z',
+        gitSha: 'saved-sha',
+      });
+      const load = service.loadData();
+      await Promise.resolve();
+      http.expectOne('assets/seasons.json').flush(seasonsDocument());
+      http.expectOne('assets/club-metadata.json').flush(clubMetadataDocument());
+      await load;
+      expect(service.activeDataInfo()).toMatchObject({
+        source: 'shipped',
+        version: shippedData.version,
+      });
+    }
+  );
+
+  it('hydrates a newer stored local override without fetching shipped data', async () => {
     overrideBundle = installedBundle({
-      version: 'data-2026-06-18',
+      version: 'v99.0.0',
       generatedAt: '2026-06-18T12:00:00.000Z',
       gitSha: 'override-sha',
     });
@@ -109,7 +130,7 @@ describe('DataLoaderService', () => {
     expect(http.match('assets/club-metadata.json')).toHaveLength(0);
     expect(service.activeDataInfo()).toEqual({
       source: 'local-override',
-      version: 'data-2026-06-18',
+      version: 'v99.0.0',
       generatedAt: '2026-06-18T12:00:00.000Z',
       gitSha: 'override-sha',
       installedAt: '2026-06-18T12:30:00.000Z',
@@ -208,7 +229,7 @@ describe('DataLoaderService', () => {
   });
 
   it('recovers with the shipped data when a stored regional update is unreadable', async () => {
-    overrideBundle = installedBundle({ version: 'v2', generatedAt: '2026', gitSha: 'bad' });
+    overrideBundle = installedBundle({ version: 'v99.0.0', generatedAt: '2026', gitSha: 'bad' });
     overrideBundle.seasonsDocument.seasons = { 2025: { tier6: { table: [], divisions: [] } } };
     const load = service.loadData();
     await Promise.resolve();

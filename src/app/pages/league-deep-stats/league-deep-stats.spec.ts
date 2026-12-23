@@ -1,9 +1,16 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import {
+  ActivatedRoute,
+  convertToParamMap,
+  NavigationEnd,
+  provideRouter,
+  Router,
+  Scroll,
+} from '@angular/router';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { LeagueDeepStats } from './league-deep-stats';
 
 jest.mock('echarts/charts', () => ({ BarChart: {}, LineChart: {} }));
@@ -72,6 +79,7 @@ describe('LeagueDeepStats', () => {
   it('renders dense league sections with table links', () => {
     const element: HTMLElement = fixture.nativeElement;
 
+    expect(component.tierLabel()).toBe('Top flight');
     expect(element.textContent).toContain('Deep Stats');
     expect(element.textContent).toContain('Club Leaderboards');
     expect(element.textContent).toContain('Close Seasons');
@@ -109,6 +117,73 @@ describe('LeagueDeepStats', () => {
     expect(link?.textContent?.trim()).toBe(`Open ${name} table`);
     expect(link?.getAttribute('href')).toBe(`/tables?season=${year}&tier=${id}`);
   });
+
+  it('shows both regional charts and links with their archive slots only at level three', () => {
+    store.hydrate({
+      seasons: {
+        1921: {
+          tier3: [
+            row('North FC', 1, 60, 50, 30, false, true),
+            row('Runner North', 2, 57, 47, 33, false, false),
+          ],
+          tier4: [
+            row('South FC', 1, 70, 60, 27, false, true),
+            row('Runner South', 2, 69, 50, 28, false, false),
+          ],
+        },
+        1958: { tier4: [row('Fourth FC', 1, 60, 50, 30, false, true)] },
+      },
+    });
+    tier.next(convertToParamMap({ tier: 'tier3' }));
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(component.tierLabel()).toBe('Third tier');
+    expect(component.competitivenessChartOptions()).toMatchObject({
+      xAxis: { data: ['1921 North', '1921 South'] },
+    });
+    expect(
+      element.querySelector('a[href="/tables?season=1921&tier=tier4"]')?.textContent
+    ).toContain('1921 South');
+    expect(
+      component
+        .exportRows()
+        .filter((row) => row['section'] === 'Season competitiveness')
+        .map((row) => row['competition'])
+    ).toEqual(['Third Division North', 'Third Division South']);
+    tier.next(convertToParamMap({ tier: 'tier4' }));
+    fixture.detectChanges();
+    expect(component.tierLabel()).toBe('Fourth tier');
+    expect(component.profile()?.seasons).toEqual([1958]);
+    expect(element.textContent).not.toContain('South FC');
+  });
+
+  it.each(['tier1', 'tier7'])(
+    'keeps the league in jump links and moves keyboard focus for %s',
+    (id) => {
+      tier.next(convertToParamMap({ tier: id }));
+      fixture.detectChanges();
+      const element: HTMLElement = fixture.nativeElement;
+      const links = element.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Jump to"] a');
+      const headings = Array.from(element.querySelectorAll('h2'));
+      expect(links.length).toBe(headings.length);
+      links.forEach((link, index) => {
+        expect(link.getAttribute('href')).toBe(`/leagues/${id}/deep-stats#${headings[index].id}`);
+        expect(link.textContent?.trim()).toBe(headings[index].textContent?.trim());
+      });
+      const back = element.querySelector<HTMLAnchorElement>('a.back-to-top')!;
+      expect(back.getAttribute('href')).toBe(`/leagues/${id}/deep-stats#top`);
+      const events = TestBed.inject(Router).events as Subject<Scroll>;
+      const navigation = new NavigationEnd(1, '/', '/');
+      for (const anchor of ['close-seasons', 'top']) {
+        const target = element.querySelector<HTMLElement>('#' + anchor)!;
+        target.scrollIntoView = jest.fn();
+        events.next(new Scroll(navigation, null, anchor));
+        fixture.detectChanges();
+        expect(document.activeElement).toBe(target);
+        expect(target.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
+      }
+    }
+  );
 
   it('builds a season competitiveness chart from title and table gaps', () => {
     expect(component.competitivenessChartRows().map((row) => row.season)).toEqual([2020, 2021]);

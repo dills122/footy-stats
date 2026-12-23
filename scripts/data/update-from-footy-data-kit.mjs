@@ -49,6 +49,18 @@ async function main() {
     changes.push('src/assets/club-metadata.json');
   }
 
+  // Keep the release identifier available before loading either archive asset.
+  const metadata = parseJson(seasonsText, 'seasons.json').metadata;
+  const shippedData = JSON.stringify({
+    version: manifest.version,
+    generatedAt: metadata?.generatedAt || manifest.generatedAt,
+    gitSha: metadata?.gitSha || manifest.gitSha,
+  });
+  const releaseFile = 'src/app/store/services/shipped-data.json';
+  if (await writeJsonWhenChanged(releaseFile, shippedData, releaseFile)) {
+    changes.push(releaseFile);
+  }
+
   const changed = changes.length > 0;
   writeOutput('changed', String(changed));
   writeOutput('version', manifest.version);

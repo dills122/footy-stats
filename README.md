@@ -10,18 +10,19 @@ Running site: [FootyStats](https://footy.dsteele.dev/)
 - Historical standings by season and competition. On mobile, open **Show presets** for shortcuts
   and **Season overview** for the summary. Report issues from **Table tools** and include the
   club for a row-specific issue. The page URL remembers the selected table.
-- Search from the home page or club directory by name or nickname, including Spurs and Man Utd.
+- Search from the home page or club directory by name or nickname, including Spurs, Wolves, Gunners and Man Utd.
   Use the directory’s letter and category filters to narrow the results.
-- Club overview pages with season history, movement, and performance milestones. Open
-  **Tools** and choose **Flag club data** and enter the season to report an issue with a recent record.
+- Club overview pages with season history, movement, and performance milestones. Choose
+  **Flag issue** in Recent Seasons to open a report with the club, competition and season filled in.
 - League/tier overview pages with movement leaders, close seasons, notable marks, and churn.
 - Club and league profiles offer exports under **Tools**. Their deep stats pages also offer
-  **Print** in the same menu.
+  **Print** in the same menu. Use **Jump to** on league stats pages to reach a section directly.
 - League system history includes links to the tables for each era. Share the page URL to
   reopen the selected era.
 - Movement explorer presets for comparing club paths through the pyramid, with a **Season data**
   view for the chart records. Shared movement links use club names to keep the selection stable
-  across archive updates. Older numeric links resolve against the archive in the browser.
+  across archive updates. Links also preserve the selected season and Events mode. Older numeric
+  links resolve against the archive in the browser.
 - Rivalry comparisons with searchable club pickers, a scorecard, and expandable shared season
   records. Share the page URL to reopen the same pair.
 - On interactive charts, tap a year or choose a season below the chart. **View season data**
@@ -35,7 +36,9 @@ The app ships with JSON data in `src/assets`, then checks
 [`footy-data-kit`](https://github.com/dills122/footy-data-kit) releases for newer archive data.
 
 Archive notices appear above the footer. When newer data is available, **Refresh data**
-installs it in the browser.
+installs it in the browser. A saved copy is used only while it is newer than the shipped
+archive. Successful update checks are cached for an hour. When GitHub limits requests,
+the archive remains available and the browser waits until the reset time before retrying.
 
 - release metadata is read from GitHub's API;
 - data files are downloaded from tagged `raw.githubusercontent.com` URLs;
@@ -48,7 +51,10 @@ The reader accepts both the original flat tables and parallel competitions group
 `divisions`. It checks the structure before saving a new archive. North and South keep their
 existing table URLs. Earlier named competitions use the division key, for example
 `/tables?season=1979&tier=tier6-northern-premier`. Each competition has its own standings.
-Promotions from parallel divisions feed the same parent level.
+Promotions from parallel divisions feed the same parent level. Historical profiles group
+both regional Third Divisions at the third level, with each division retaining its own races
+and table links. Performance records exclude clubs with no games played. The original rows
+remain in the standings.
 
 **Not now** remembers the dismissed release in this browser. A newer release will prompt again.
 
@@ -63,7 +69,9 @@ the page offers a directory search.
 Shipped data is also refreshed by the `Data Update` GitHub Actions workflow. It runs on
 Monday and Thursday, can be started manually, and opens or updates a review PR when
 `footy-data-kit` publishes data that changes `src/assets/seasons.json` or
-`src/assets/club-metadata.json`.
+`src/assets/club-metadata.json`. The importer also records the shipped release tag,
+generation time and source revision in `src/app/store/services/shipped-data.json`.
+Include that file with future archive updates so browsers can identify the active release.
 
 The workflow expects a repository secret named `DATA_UPDATE_PR_TOKEN`. Use a fine-grained
 token for this repository with contents read/write and pull request read/write access so
@@ -113,7 +121,8 @@ only. Once the Blueprint is connected, apply the `render-preview` label to a PR 
 removes it.
 
 The Pages build publishes Angular entry points for the archive routes and the bundled club and
-league profiles. Direct links such as `/tables/?season=1888&tier=tier1` load over HTTP 200.
+league profiles. Each generated page has a title, description and share card before
+JavaScript loads. Query-based links get a general preview for their page. Direct links such as `/tables/?season=1888&tier=tier1` load over HTTP 200.
 GitHub Pages redirects the slashless form to the same path with a trailing slash and keeps the
 query string. A profile that exists only in a browser-local data override gets an entry point
 when its archive data ships in a Pages build.

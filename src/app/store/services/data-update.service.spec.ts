@@ -5,7 +5,11 @@ import { TestBed } from '@angular/core/testing';
 import { environment } from '@env/environment';
 import type { ClubMetadataDocument } from '../club-metadata.models';
 import type { ActiveDataInfo, DataBundleManifest, SeasonsDocument } from './data-bundle.models';
-import { DataUpdateService, DISMISSED_DATA_RELEASE_KEY } from './data-update.service';
+import {
+  DataUpdateService,
+  DISMISSED_DATA_RELEASE_KEY,
+  UPDATE_CHECK_KEY,
+} from './data-update.service';
 import { DataLoaderService } from './hydrate-store-json';
 
 describe('DataUpdateService', () => {
@@ -20,6 +24,7 @@ describe('DataUpdateService', () => {
   };
 
   beforeEach(() => {
+    localStorage.removeItem(UPDATE_CHECK_KEY);
     localStorage.removeItem(DISMISSED_DATA_RELEASE_KEY);
     originalCrypto = globalThis.crypto;
     Object.defineProperty(globalThis, 'crypto', {
@@ -62,12 +67,53 @@ describe('DataUpdateService', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
+    localStorage.removeItem(UPDATE_CHECK_KEY);
     localStorage.removeItem(DISMISSED_DATA_RELEASE_KEY);
     http.verify();
     Object.defineProperty(globalThis, 'crypto', {
       configurable: true,
       value: originalCrypto,
     });
+  });
+
+  it.each(['v1.4.9', 'v1.5.0', '1.5.0'])(
+    'skips duplicate and older releases %s before fetching assets',
+    async (version) => {
+      activeDataInfo.set({ ...activeDataInfo()!, version: 'v1.5.0' });
+      const check = service.checkForUpdates();
+      http.expectOne(environment.dataUpdates.githubLatestReleaseApiUrl).flush({
+        tag_name: version,
+        published_at: '2026-06-19T12:00:00.000Z',
+        assets: [],
+      });
+      await check;
+      await service.installLatestUpdate();
+      expect(service.checkStatus()).toBe('up-to-date');
+      expect(service.updateAvailable()).toBe(false);
+      expect(dataLoader.installOverride).not.toHaveBeenCalled();
+    }
+  );
+
+  it('compares releases numerically and rechecks the active archive before download', async () => {
+    activeDataInfo.set({ ...activeDataInfo()!, version: 'v1.9.0' });
+    const check = service.checkForUpdates();
+    http.expectOne(environment.dataUpdates.githubLatestReleaseApiUrl).flush({
+      tag_name: 'v1.10.0',
+      assets: [
+        { name: 'data-manifest.json', browser_download_url: 'https://example.com/manifest.json' },
+      ],
+    });
+    await Promise.resolve();
+    http
+      .expectOne('https://example.com/manifest.json')
+      .flush({ ...manifest(), version: 'v1.10.0' });
+    await check;
+    expect(service.updateAvailable()).toBe(true);
+    activeDataInfo.set({ ...activeDataInfo()!, version: 'v1.10.1', source: 'local-override' });
+    expect(service.updateAvailable()).toBe(false);
+    await service.installLatestUpdate();
+    expect(dataLoader.installOverride).not.toHaveBeenCalled();
   });
 
   it('finds a newer release manifest and exposes an available update', async () => {
@@ -91,6 +137,17 @@ describe('DataUpdateService', () => {
     expect(service.checkStatus()).toBe('available');
     expect(service.updateAvailable()).toBe(true);
     expect(service.latestManifest()?.version).toBe('data-2026-06-18');
+
+    const reloaded = TestBed.runInInjectionContext(() => new DataUpdateService());
+    await reloaded.checkForUpdates();
+    expect(reloaded.updateAvailable()).toBe(true);
+    expect(reloaded.latestManifest()).toBeNull();
+    const install = reloaded.installLatestUpdate();
+    http
+      .expectOne(environment.dataUpdates.githubLatestReleaseApiUrl)
+      .flush({ tag_name: 'shipped-sha' });
+    await install;
+    expect(dataLoader.installOverride).not.toHaveBeenCalled();
   });
 
   it('remembers a dismissal across service instances and offers a different release', async () => {
@@ -115,10 +172,57 @@ describe('DataUpdateService', () => {
     expect(localStorage.getItem(DISMISSED_DATA_RELEASE_KEY)).toBe('data-2026-06-18');
 
     const reloaded = TestBed.runInInjectionContext(() => new DataUpdateService());
-    await checkRelease(reloaded, 'data-2026-06-18');
+    await reloaded.checkForUpdates();
     expect(reloaded.updateAvailable()).toBe(false);
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 3600001);
     await checkRelease(reloaded, 'data-2026-06-19');
     expect(reloaded.updateAvailable()).toBe(true);
+  });
+
+  it('caches current checks across reloads and refreshes after one hour', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1000000);
+    const check = service.checkForUpdates();
+    await service.checkForUpdates();
+    http.expectOne(environment.dataUpdates.githubLatestReleaseApiUrl).flush({
+      tag_name: 'shipped-sha',
+    });
+    await check;
+    const reloaded = TestBed.runInInjectionContext(() => new DataUpdateService());
+    await reloaded.checkForUpdates();
+    expect(reloaded.checkStatus()).toBe('up-to-date');
+    now.mockReturnValue(4600001);
+    const retry = reloaded.checkForUpdates();
+    http
+      .expectOne(environment.dataUpdates.githubLatestReleaseApiUrl)
+      .flush({ tag_name: 'shipped-sha' });
+    await retry;
+  });
+
+  it('waits for the rate limit reset across reloads before allowing a retry', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1000000);
+    const check = service.checkForUpdates();
+    http.expectOne(environment.dataUpdates.githubLatestReleaseApiUrl).flush(
+      {},
+      {
+        status: 403,
+        statusText: 'Forbidden',
+        headers: { 'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': '2000' },
+      }
+    );
+    await check;
+    await service.checkForUpdates();
+    const reloaded = TestBed.runInInjectionContext(() => new DataUpdateService());
+    await reloaded.checkForUpdates();
+    expect(reloaded.checkStatus()).toBe('error');
+    expect(reloaded.statusMessage()).toContain('Try again');
+    expect(reloaded.activeDataInfo()?.version).toBe('shipped-sha');
+    now.mockReturnValue(2000000);
+    const retry = reloaded.checkForUpdates();
+    http
+      .expectOne(environment.dataUpdates.githubLatestReleaseApiUrl)
+      .flush({ tag_name: 'shipped-sha' });
+    await retry;
+    expect(reloaded.checkStatus()).toBe('up-to-date');
   });
 
   it('builds a verified manifest from footy-data-kit release assets', async () => {
@@ -364,6 +468,8 @@ function manifest({
 function seasonsDocument(): SeasonsDocument {
   return {
     metadata: {
+      schemaVersion: 1,
+      generator: 'test',
       generatedAt: '2026-06-18T12:00:00.000Z',
       gitSha: 'remote-sha',
     },

@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { LeagueStore } from '@app/store/league.store';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { MovementExplorer } from './movement-explorer';
 
 jest.mock('echarts/charts', () => ({ LineChart: {} }));
@@ -177,6 +177,10 @@ describe('MovementExplorer chart presentation', () => {
       expect(component.selectedTeamIds()).toEqual([4, 1]);
       expect(fixture.nativeElement.textContent.includes('numeric club IDs')).toBe(teams === '4,1');
       jest.advanceTimersByTime(160);
+      if (teams === 'Manchester City,Arsenal') {
+        expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+        return;
+      }
       expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
         [],
         expect.objectContaining({
@@ -223,6 +227,168 @@ describe('MovementExplorer chart presentation', () => {
     fixture.detectChanges();
     expect(component.selectedTeams().map(({ name }) => name)).toContain('Manchester City');
     expect(document.activeElement).toBe(field);
+  });
+
+  function openQuery(params: Record<string, string>) {
+    fixture.destroy();
+    const query = new BehaviorSubject(convertToParamMap(params));
+    Object.assign(TestBed.inject(ActivatedRoute), {
+      queryParamMap: query,
+      snapshot: { queryParamMap: query.value },
+    });
+    fixture = TestBed.createComponent(MovementExplorer);
+    fixture.detectChanges();
+    component = fixture.componentInstance;
+    return query;
+  }
+
+  it.each(['Newton Heath,Manchester United', 'Manchester United,Newton Heath'])(
+    'counts %s once and uses the name from each season',
+    (teams) => {
+      TestBed.inject(LeagueStore).hydrate({
+        seasons: {
+          1899: { tier2: [row('Newton Heath', 1)] },
+          2025: { tier1: [row('Manchester United', 1)] },
+        },
+      });
+      openQuery({ teams, start: '1899', end: '2025' });
+      expect(component.selectedTeamIds()).toEqual([2]);
+      expect(component.exportRows().map((point) => point['teamName'])).toEqual([
+        'Newton Heath',
+        'Manchester United',
+      ]);
+      const element: HTMLElement = fixture.nativeElement;
+      expect(element.querySelector('app-season-readout p')?.textContent).toContain(
+        'Manchester United'
+      );
+      const season = element.querySelector<HTMLSelectElement>('app-season-readout select')!;
+      season.value = '1899';
+      season.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(element.querySelector('app-season-readout p')?.textContent).toContain('Newton Heath');
+      component.clearSelectedTeams();
+      component.addTeam(1);
+      component.addQuickPickTeam(2);
+      expect(component.selectedTeamIds()).toEqual([2]);
+      expect(component.filteredTeamOptions()).toHaveLength(0);
+    }
+  );
+
+  it('resolves archived name changes with one club ID', () => {
+    TestBed.inject(LeagueStore).hydrate(
+      {
+        seasons: {
+          1899: { tier2: [row('Small Heath', 1)] },
+          2025: { tier1: [row('Birmingham City', 1)] },
+        },
+      },
+      () => 'birmingham-city'
+    );
+    openQuery({ teams: 'Small Heath,Birmingham City', start: '1899', end: '2025' });
+    expect(component.selectedTeamIds()).toEqual([2]);
+    expect(component.teamSeries()[0].points).toHaveLength(2);
+  });
+
+  it('matches labelled compact keys to the lines even when selections are out of order', () => {
+    component.isCompactViewport.set(true);
+    component.setSelectedTeamIds([4, 2, 1, 3, 5]);
+    fixture.detectChanges();
+    const keys = fixture.nativeElement.querySelectorAll('.path-key');
+    const options = component.chartOptions() as { series: { lineStyle: { type: number[] } }[] };
+    expect(keys).toHaveLength(5);
+    component.teamSeries().forEach((series, i) => {
+      const line = keys[i].querySelector('line');
+      expect(keys[i].textContent).toContain(series.teamName);
+      expect(line.getAttribute('stroke')).toBe(series.color);
+      expect(line.getAttribute('stroke-dasharray')).toBe(
+        i ? options.series[i].lineStyle.type.join(' ') : null
+      );
+    });
+  });
+
+  it('shares explicit mode and season changes and restores history and safe defaults', () => {
+    jest.useFakeTimers();
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const params = { teams: 'Arsenal,Chelsea', start: '2024', end: '2025' };
+    const query = openQuery(params);
+    component.setChartDetailMode('events');
+    fixture.detectChanges();
+    jest.advanceTimersByTime(160);
+    const season = fixture.nativeElement.querySelector('app-season-readout select');
+    season.value = '2024';
+    season.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    jest.advanceTimersByTime(160);
+    expect(navigate).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ ...params, mode: 'events', season: '2024' }),
+        replaceUrl: false,
+      })
+    );
+    query.next(convertToParamMap(params));
+    fixture.detectChanges();
+    expect(component.chartDetailMode()).toBe('path');
+    expect(season.value).toBe('2025');
+    query.next(convertToParamMap({ ...params, mode: 'events', season: '2024' }));
+    fixture.detectChanges();
+    expect(component.chartDetailMode()).toBe('events');
+    expect(season.value).toBe('2024');
+    query.next(convertToParamMap({ ...params, mode: 'unknown', season: '9999' }));
+    fixture.detectChanges();
+    expect(component.chartDetailMode()).toBe('path');
+    expect(season.value).toBe('2025');
+  });
+
+  it('keeps paths visible when the focused club falls outside the selected years', () => {
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: {
+        1910: { tier2: [row('Leeds City', 1)] },
+        2025: { tier1: [row('Leeds United', 1)] },
+      },
+    });
+    openQuery({ teams: 'Leeds City,Leeds United', start: '1910', end: '2025' });
+    component.toggleFocusedTeam(1);
+    expect(component.focusedTeamId()).toBe(1);
+    component.onStartSeasonInput('2025');
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const focus = element.querySelector<HTMLButtonElement>('[aria-label="Focus Leeds City"]')!;
+    expect(focus.disabled).toBe(true);
+    expect(component.focusedTeamId()).toBeNull();
+    component.toggleFocusedTeam(1);
+    expect(component.focusedTeamId()).toBeNull();
+    expect(element.textContent).toContain('Leeds City');
+    element.querySelector<HTMLButtonElement>('.no-records button')!.click();
+    fixture.detectChanges();
+    expect(focus.disabled).toBe(false);
+  });
+
+  it('keeps keyboard focus on adjacent remove controls or the club search', () => {
+    component.configCollapsed.set(false);
+    component.setSelectedTeamIds([3, 2, 1]);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const search = element.querySelector<HTMLInputElement>('.search-field input');
+    const remove = (name: string) =>
+      element.querySelector<HTMLButtonElement>(`[aria-label="Remove ${name}"]`)!;
+    remove('Arsenal').focus();
+    remove('Arsenal').click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(remove('Chelsea'));
+    remove('Liverpool').click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(remove('Chelsea'));
+    remove('Chelsea').click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(search);
+    component.setSelectedTeamIds([1, 2]);
+    fixture.detectChanges();
+    const clear = element.querySelector<HTMLButtonElement>('.selected-block .clear-btn')!;
+    clear.focus();
+    clear.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(search);
   });
 
   it('keeps dense Terrace comparisons legible and makes inactive clubs distinct', () => {

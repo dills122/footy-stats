@@ -142,7 +142,7 @@ describe('TeamOverview', () => {
     expect(component.backToTeamsQueryParams()).toEqual({ letter: 'A', filter: 'top-flight' });
   });
 
-  it('links to the club deep stats route', () => {
+  function showProfile() {
     component.club = (() => ({
       clubId: 'alpha fc',
       canonicalName: 'Alpha FC',
@@ -162,8 +162,31 @@ describe('TeamOverview', () => {
     component.metadataLoaded = (() => true) as typeof component.metadataLoaded;
     component.clubId = (() => 'alpha fc') as typeof component.clubId;
     fixture.detectChanges();
+  }
 
-    const links = Array.from(fixture.nativeElement.querySelectorAll<HTMLAnchorElement>('a'));
+  it('keeps season headers and contextual reporting in both layouts', () => {
+    component.recentSeasonRows = (() => [
+      { season: 2024, tier: 'tier1', teamName: 'Alpha FC', pos: 2, points: 80 },
+      { season: 1921, tier: 'tier4', teamName: 'Alpha FC', pos: 4, points: 72 },
+    ]) as unknown as typeof component.recentSeasonRows;
+    showProfile();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelectorAll('[role="table"] [role="columnheader"]')).toHaveLength(7);
+    expect(root.querySelectorAll('[role="rowheader"]')).toHaveLength(2);
+    for (const layout of ['.recent-table', '.mobile-recent-list']) {
+      expect(root.querySelector(layout + ' a[href="/leagues/tier3"]')).not.toBeNull();
+      const buttons = root.querySelectorAll(layout + ' .report-trigger');
+      expect(Array.from(buttons, (b) => b.getAttribute('aria-label'))).toEqual([
+        'Flag issue for 2024',
+        'Flag issue for 1921',
+      ]);
+    }
+  });
+
+  it('links to the club deep stats route', () => {
+    showProfile();
+    const root: HTMLElement = fixture.nativeElement;
+    const links = Array.from(root.querySelectorAll('a'));
     const deepStatsLink = links.find((link) => link.textContent?.includes('Deep stats'));
 
     expect(deepStatsLink?.getAttribute('href')).toBe('/teams/alpha%20fc/deep-stats');

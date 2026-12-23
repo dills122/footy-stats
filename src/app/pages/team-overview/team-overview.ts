@@ -33,21 +33,16 @@ import {
   buildClubDisplayNamePeriods,
   type ClubDisplayNamePeriod,
 } from '@app/utils/club-identity-ranges';
-import { competitionLevel } from '@app/utils/competition-level';
+import { clubCompetitionGroups } from '@app/utils/club-competition-group';
+import {
+  competitionLevel,
+  historicalProfileLabel,
+  historicalProfileTier,
+} from '@app/utils/competition-level';
 import { buildClubPerformanceMilestones } from '@app/utils/club-performance-milestones';
 import { buildWikipediaLinks } from '@app/utils/link-builders';
 import { getWartimeSuspensionRanges } from '@app/utils/wartime-suspensions';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
-
-const TIER_LABELS: Record<string, string> = {
-  tier1: 'Premier League',
-  tier2: 'Championship',
-  tier3: 'League One',
-  tier4: 'League Two',
-  tier5: 'National League',
-  tier6: 'National League North',
-  tier7: 'National League South',
-};
 
 const RELATIONSHIP_LABELS: Record<string, string> = {
   merger: 'Merger',
@@ -126,6 +121,7 @@ echarts.use([LineChart, GridComponent, TooltipComponent, MarkAreaComponent, Canv
   styleUrl: './team-overview.scss',
 })
 export class TeamOverview implements AfterViewInit, OnDestroy {
+  protected readonly profileTier = historicalProfileTier;
   private themeService = inject(ThemeService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -201,10 +197,12 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     return topTierEntries.reduce((best, entry) => (entry.pos < best.pos ? entry : best));
   });
   tierSummary = computed(() => {
-    const counts = new Map<string, number>();
-    this.entries().forEach((entry) => counts.set(entry.tier, (counts.get(entry.tier) ?? 0) + 1));
-    return Array.from(counts.entries())
-      .map(([tier, count]) => ({ tier, label: this.tierLabel(tier), count }))
+    return Array.from(clubCompetitionGroups(this.entries()))
+      .map(([tier, rows]) => ({
+        tier,
+        label: historicalProfileLabel(tier, this.tierLabel(rows[0].tier, rows[0].season)),
+        count: rows.length,
+      }))
       .sort((a, b) => this.tierRank(a.tier) - this.tierRank(b.tier));
   });
   movementSummary = computed(() => {
@@ -677,13 +675,8 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     };
   });
 
-  tierLabel(tier: string, season?: number): string {
-    if (season !== undefined) return this.leagueStore.getCompetitionName(season, tier);
-    const latest = this.entries().find((entry) => entry.tier === tier);
-    return (
-      TIER_LABELS[tier] ??
-      (latest ? this.leagueStore.getCompetitionName(latest.season, tier) : tier)
-    );
+  tierLabel(tier: string, season: number): string {
+    return this.leagueStore.getCompetitionName(season, tier);
   }
 
   aliasLetter(alias: string): string {

@@ -85,10 +85,17 @@ export class SeasonReadout {
   readonly chartName = input.required<string>();
   readonly readings = input.required<readonly SeasonReading[]>();
   readonly rows = input.required<HTMLElement>();
+  readonly selectedSeason = input<number | null>(null);
+  readonly seasonChange = output<number>();
   readonly openRows = output<void>();
   private readonly injector = inject(Injector);
   protected readonly formatSeason = formatSeason;
-  protected readonly index = linkedSignal(() => this.readings().length - 1);
+  protected readonly index = linkedSignal(() => {
+    const rows = this.readings();
+    const selected = this.selectedSeason();
+    const index = rows.findIndex((row) => row.season === selected);
+    return index < 0 ? rows.length - 1 : index;
+  });
   protected readonly reading = computed(() => this.readings()[this.index()]);
 
   protected viewRows(season: number) {
@@ -108,6 +115,7 @@ export class SeasonReadout {
 
   protected selectSeason(index: number) {
     this.index.set(index);
+    this.seasonChange.emit(this.readings()[index].season);
     this.chart?.dispatchAction({ type: 'updateAxisPointer', seriesIndex: 0, dataIndex: index });
   }
 

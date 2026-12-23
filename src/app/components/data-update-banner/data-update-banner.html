@@ -2,9 +2,7 @@
 <section
   class="data-update-banner"
   [class.data-update-banner--active]="dataUpdates.hasLocalOverride()"
-  [class.data-update-banner--error]="
-    dataUpdates.checkStatus() === 'error' || dataUpdates.installStatus() === 'error'
-  "
+  [class.data-update-banner--error]="dataUpdates.installStatus() === 'error'"
   aria-live="polite"
 >
   <div class="data-update-copy">
@@ -12,13 +10,26 @@
     <strong>Archive update available</strong>
     <span>
       Refresh the tables and club records in this browser to release {{
-      dataUpdates.latestManifest()?.version }}.
+      dataUpdates.latestRelease()?.version }}.
     </span>
+    } @else if (dataUpdates.checkStatus() === 'error') {
+    <strong>Active archive {{ dataUpdates.activeDataInfo()?.version }}</strong>
+    <details>
+      <summary>Check for updates</summary>
+      <span>{{ dataUpdates.statusMessage() }}</span>
+      <button
+        type="button"
+        class="quiet-action"
+        [disabled]="isBusy()"
+        (click)="dataUpdates.checkForUpdates()"
+      >
+        Retry check
+      </button>
+    </details>
     } @else if (dataUpdates.installStatus() === 'installed') {
     <strong>Data refreshed</strong>
     <span>The latest archive is now active.</span>
-    } @else if (dataUpdates.hasLocalOverride() && dataUpdates.checkStatus() !== 'error' &&
-    dataUpdates.installStatus() !== 'error') {
+    } @else if (dataUpdates.hasLocalOverride() && dataUpdates.installStatus() !== 'error') {
     <strong>Saved archive in use</strong>
     <span>This browser is using {{ dataUpdates.activeDataInfo()?.version }}.</span>
     } @else {
@@ -44,15 +55,6 @@
       (click)="dataUpdates.dismissAvailableUpdate()"
     >
       Not now
-    </button>
-    } @else if (dataUpdates.checkStatus() === 'error') {
-    <button
-      type="button"
-      class="quiet-action"
-      [disabled]="isBusy()"
-      (click)="dataUpdates.checkForUpdates()"
-    >
-      Retry check
     </button>
     } @if (dataUpdates.hasLocalOverride()) {
     <button type="button" class="quiet-action" [disabled]="isBusy()" (click)="clearOverride()">

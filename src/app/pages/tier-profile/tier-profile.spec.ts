@@ -55,10 +55,10 @@ describe('TierProfile', () => {
   it('renders tier movement and close season context', () => {
     const element: HTMLElement = fixture.nativeElement;
 
-    expect(component.tierLabel()).toBe('Premier League');
-    expect(element.querySelector('h1')?.textContent).toContain('Premier League');
-    expect(element.textContent).toContain('Most promoted into Premier League');
-    expect(element.textContent).toContain('Most relegated from Premier League');
+    expect(component.tierLabel()).toBe('Top flight');
+    expect(element.querySelector('h1')?.textContent).toContain('Top flight');
+    expect(element.textContent).toContain('Most promoted into Top flight');
+    expect(element.textContent).toContain('Most relegated from Top flight');
     expect(element.textContent).toContain('Close Seasons');
     expect(element.textContent).toContain('Era View');
     expect(element.textContent).toContain('Dominance');
@@ -69,22 +69,70 @@ describe('TierProfile', () => {
     expect(element.textContent).not.toContain('Regional Third Division data');
   });
 
+  it('shows joint leaders together before the next lower total and ranks ties equally in exports', () => {
+    const winner = (name: string) => [row(name, 1, 60, 70, 30, false, false)];
+    store.hydrate(
+      {
+        seasons: {
+          2019: { tier1: winner('Liverpool') },
+          2020: { tier1: winner('Manchester United') },
+          2021: { tier1: winner('Arsenal') },
+          2022: { tier1: winner('Liverpool') },
+          2023: { tier1: winner('Manchester United') },
+        },
+      },
+      (name: string) => name.toLowerCase()
+    );
+    fixture.detectChanges();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const cards = element.querySelectorAll('.dominance-card');
+    for (const card of [cards[0], cards[1]]) {
+      expect(Array.from(card.querySelectorAll('a'), (a) => a.textContent)).toEqual([
+        'Liverpool',
+        'Manchester United',
+      ]);
+      expect(card.querySelector('small')?.textContent).toBe('Next: Arsenal');
+    }
+    expect(cards[0].querySelector('strong')?.textContent).toContain('2 titles');
+    expect(
+      component
+        .exportRows()
+        .filter((row) => row['section'] === 'Most titles')
+        .map((row) => row['rank'])
+    ).toEqual([1, 1, 3]);
+  });
+
+  it('shows a sole leader naturally and omits Next when all leaders tie', () => {
+    const element: HTMLElement = fixture.nativeElement;
+    const cards = element.querySelectorAll('.dominance-card');
+    expect(cards[0].querySelector('small')?.textContent).toBe('Next: Bravo Town');
+    expect(cards[2].textContent).toContain('Alpha FC');
+    expect(cards[2].textContent).toContain('Bravo Town');
+    queryParamMap$.next(convertToParamMap({ era: 'goal-average' }));
+    fixture.detectChanges();
+    expect(element.querySelectorAll('.dominance-card')[3].querySelector('small')).toBeNull();
+  });
+
   it('links close races to the selected table archive season', () => {
-    const links = Array.from(fixture.nativeElement.querySelectorAll<HTMLAnchorElement>('a'));
+    const element: HTMLElement = fixture.nativeElement;
+    const links = Array.from(element.querySelectorAll<HTMLAnchorElement>('a'));
     const tableLink = links.find((link) => link.textContent?.includes('2020'));
 
     expect(tableLink?.getAttribute('href')).toContain('/tables?season=2020&tier=tier1');
   });
 
   it('links the action row to the latest table in the selected view', () => {
-    const links = Array.from(fixture.nativeElement.querySelectorAll<HTMLAnchorElement>('a'));
+    const element: HTMLElement = fixture.nativeElement;
+    const links = Array.from(element.querySelectorAll<HTMLAnchorElement>('a'));
     const latestTableLink = links.find((link) => link.textContent?.includes('View latest table'));
 
     expect(latestTableLink?.getAttribute('href')).toContain('/tables?season=2021&tier=tier1');
   });
 
   it('links to the deep stats route for the selected tier', () => {
-    const links = Array.from(fixture.nativeElement.querySelectorAll<HTMLAnchorElement>('a'));
+    const element: HTMLElement = fixture.nativeElement;
+    const links = Array.from(element.querySelectorAll<HTMLAnchorElement>('a'));
     const deepStatsLink = links.find((link) => link.textContent?.includes('Deep stats'));
 
     expect(deepStatsLink?.getAttribute('href')).toBe('/leagues/tier1/deep-stats');
@@ -93,14 +141,12 @@ describe('TierProfile', () => {
   it.each([
     ['tier6', 'tier7', 'View South'],
     ['tier7', 'tier6', 'View North'],
-  ])('links %s to its regional peer and the National League', (tier, peer, label) => {
+  ])('links %s to its regional peer and the fifth tier', (tier, peer, label) => {
     paramMap$.next(convertToParamMap({ tier }));
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
     const nav = element.querySelector('.profile-action-links')!;
-    expect(nav.querySelector('a[href="/leagues/tier5"]')?.textContent).toContain(
-      'View National League'
-    );
+    expect(nav.querySelector('a[href="/leagues/tier5"]')?.textContent).toContain('View fifth tier');
     expect(nav.querySelector(`a[href="/leagues/${peer}"]`)?.textContent).toContain(label);
     expect(nav.textContent).not.toMatch(/Tier (above|below)/);
   });
@@ -162,6 +208,9 @@ describe('TierProfile', () => {
     expect(element.querySelector('h1')?.textContent).toContain('First Division');
     const link = element.querySelector('a[href="/leagues/tier1/deep-stats"]')!;
     expect(link.textContent).toContain('All-time deep stats (1975–2021)');
+    jest
+      .spyOn(store, 'getCompetitionName')
+      .mockImplementation((season) => (season === 2021 ? 'Premier League' : 'FA Premier League'));
     queryParamMap$.next(convertToParamMap({ era: 'premier-league' }));
     fixture.detectChanges();
     expect(element.querySelector('h1')?.textContent).toContain('Premier League');
@@ -169,13 +218,24 @@ describe('TierProfile', () => {
   });
 
   it('shows a targeted data note for regional Third Division seasons', () => {
-    paramMap$.next(convertToParamMap({ tier: 'tier4' }));
+    paramMap$.next(convertToParamMap({ tier: 'tier3' }));
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent;
     expect(text).toContain('Regional Third Division data');
-    expect(text).toContain('both represent pyramid level 3');
+    expect(text).toContain('Both divisions count towards third-tier records');
     expect(text).toContain('Affected seasons: 1921');
+    expect(component.tierLabel()).toBe('Third tier');
+    expect(component.latestTableQueryParams()).toEqual({ season: 1921, tier: 'tier4' });
+    expect(fixture.nativeElement.querySelector('.race-season-link')?.getAttribute('href')).toBe(
+      '/tables?season=1921&tier=tier4'
+    );
+    expect(fixture.nativeElement.querySelector('.mark-table-link')?.getAttribute('href')).toBe(
+      '/tables?season=1921&tier=tier4'
+    );
+    paramMap$.next(convertToParamMap({ tier: 'tier4' }));
+    fixture.detectChanges();
+    expect(component.profile()).toBeNull();
   });
 });
 
