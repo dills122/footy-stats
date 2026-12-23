@@ -390,7 +390,10 @@
           >
             <span class="mark-label">{{ row.label }}</span>
             <strong class="mark-value">{{ row.value }}</strong>
-            <small class="mark-season">{{ seasonLabel(row.season, row.tier) }}</small>
+            <small class="mark-season">
+              {{ seasonLabel(row.season, row.tier) }} · {{ row.played }} {{ row.played === 1 ?
+              'match' : 'matches' }}
+            </small>
           </a>
           @if (row.clubId) {
           <a class="app-club-link mark-club-link" [routerLink]="['/teams', row.clubId]">

@@ -160,7 +160,7 @@
 .mark-grid a:focus-visible,
 .movement-list a:hover,
 .movement-list a:focus-visible,
-.season-table .data-row:hover,
+.season-table .data-row:not(.data-head):hover,
 .season-table .data-row:focus-within {
   border-color: rgba(245, 158, 11, 0.48);
   background: rgba(245, 158, 11, 0.1);
@@ -208,7 +208,44 @@
 }
 
 .season-table {
-  min-width: 926px;
+  min-width: 834px;
+}
+
+.skip-season-rows {
+  position: absolute;
+  z-index: 3;
+  padding: 8px;
+  background: var(--app-surface-solid);
+  color: var(--app-text-strong);
+}
+
+.skip-season-rows:not(:focus) {
+  clip-path: inset(50%);
+}
+
+.season-window + .back-link {
+  display: block;
+  margin-top: 14px;
+}
+
+.skip-season-rows:focus,
+.season-window + .back-link:focus {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+@media screen {
+  .season-window {
+    max-height: min(65dvh, 42rem);
+    scroll-padding-block-start: 3rem;
+    container-type: inline-size;
+  }
+
+  .season-table .data-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
 }
 
 .points-chart {
@@ -261,6 +298,8 @@
 }
 
 .season-table .data-row {
+  // Distribute spare width across nine gaps before growing the two text columns.
+  column-gap: clamp(0px, (100cqi - 834px) / 9, 10px);
   grid-template-columns:
     74px minmax(150px, 1.1fr) minmax(132px, 0.9fr)
     64px 52px 86px 76px 58px 60px 60px;
@@ -310,8 +349,38 @@
   }
 
   .season-table {
-    --table-columns: 54px minmax(106px, 1fr) minmax(108px, 1fr) 42px 32px 59px 53px 38px 40px 44px;
-    min-width: 576px;
+    --table-columns: 60px minmax(106px, 1fr) minmax(108px, 1fr) 42px 28px 64px 56px 38px 38px 44px;
+    min-width: 0;
+  }
+
+  // Scroll by whole leading columns so the pinned season never splits a value at the end.
+  @container (width < 586px) {
+    .season-table {
+      --table-columns: 60px 106px 108px 42px 28px 1.6fr 1.4fr 1fr 1fr 1.1fr;
+      width: calc(100% + 106px);
+    }
+
+    .season-table .data-row > span {
+      padding-inline: 3px;
+    }
+  }
+
+  @container (width < 460px) {
+    .season-table {
+      width: calc(100% + 106px + 108px);
+    }
+  }
+
+  @container (width < 350px) {
+    .season-table {
+      width: calc(100% + 106px + 108px + 42px);
+    }
+  }
+
+  @container (width < 300px) {
+    .season-table {
+      width: calc(100% + 106px + 108px + 42px + 28px);
+    }
   }
 
   .tier-table .data-row,
@@ -349,6 +418,11 @@
 }
 
 @media print {
+  .skip-season-rows,
+  .season-window + .back-link {
+    display: none;
+  }
+
   .deep-stats {
     display: block;
   }

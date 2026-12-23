@@ -35,6 +35,7 @@ export interface ClubMetadataRelationship {
   clubKey: string;
   relationship: string;
   direction: string;
+  label?: string;
   sourceRefs?: ClubMetadataSourceRef[];
 }
 

@@ -330,6 +330,9 @@ export class LeagueDeepStats {
     };
   });
   competitivenessChartRows = computed(() => this.profile()?.seasonCompetitiveness ?? []);
+  protected readonly spreadsWithNoGames = computed(() =>
+    this.competitivenessChartRows().filter((row) => row.lastPlayed === 0)
+  );
   protected readonly hasNegativeGap = computed(() =>
     this.competitivenessChartRows().some(
       (row) => row.titleGap < 0 || row.midTableGap < 0 || row.fullTableSpread < 0
@@ -464,6 +467,10 @@ export class LeagueDeepStats {
           name: 'First to last',
           type: 'line',
           data: rows.map((row) => row.fullTableSpread),
+          tooltip: {
+            valueFormatter: (value: number, index: number) =>
+              rows[index].lastPlayed === 0 ? `${value}*` : String(value),
+          },
           showSymbol: false,
           smooth: true,
           lineStyle: {

@@ -10,6 +10,7 @@ import {
 } from '@angular/router';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
+import type { LineSeriesOption } from 'echarts/charts';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { LeagueDeepStats } from './league-deep-stats';
 
@@ -211,6 +212,45 @@ describe('LeagueDeepStats', () => {
         },
       ],
     });
+  });
+
+  it('flags only spreads where the archived last place has no games recorded', () => {
+    const leaders = [
+      row('Sutton United', 1, 84, 70, 30, false, false),
+      row('Runner up', 2, 80, 65, 31, false, false),
+    ];
+    const last = row('Macclesfield Town', 4, 0, 0, 0, false, false);
+    store.hydrate({
+      seasons: {
+        2019: { tier5: [...leaders, last] },
+        2020: {
+          tier5: [
+            ...leaders,
+            { ...row('Dover Athletic', 3, 0, 0, 0, false, false), played: 0 },
+            { ...last, played: 0 },
+          ],
+        },
+      },
+    });
+    tier.next(convertToParamMap({ tier: 'tier5' }));
+    fixture.detectChanges();
+    const panel = fixture.nativeElement.querySelector('#competitiveness').closest('section');
+    expect(panel.textContent).toContain('from first to last in the archived standings');
+    expect(panel.querySelector('.spread-notes').textContent).toContain('Macclesfield Town');
+    expect(panel.querySelector('.spread-notes a').getAttribute('href')).toBe(
+      '/tables?season=2020&tier=tier5'
+    );
+    expect(panel.querySelectorAll('.spread-notes li')).toHaveLength(1);
+    const cells = panel.querySelectorAll('tbody td:last-child');
+    expect(cells[0].textContent.trim()).toBe('84');
+    expect(cells[1].textContent).toContain('84');
+    expect(cells[1].textContent).toContain('Macclesfield Town');
+    expect(cells[1].textContent).toContain('0 games recorded');
+    const series = component.competitivenessChartOptions()['series'] as LineSeriesOption[];
+    const spread = series[2];
+    expect(spread.data).toEqual([84, 84]);
+    expect(spread.tooltip?.valueFormatter?.(84, 0)).toBe('84');
+    expect(spread.tooltip?.valueFormatter?.(84, 1)).toBe('84*');
   });
 
   it('keeps signed and tied gaps consistent across the archive, chart, table and exports', () => {
