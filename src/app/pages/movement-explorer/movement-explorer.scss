@@ -591,6 +591,20 @@
 .movement-data {
   margin-top: 12px;
   border-top: 1px solid var(--app-border);
+  overflow-wrap: anywhere;
+
+  .jump-club {
+    display: none;
+  }
+
+  tr:focus {
+    outline: 2px solid var(--app-text-strong);
+    outline-offset: -2px;
+
+    .jump-club {
+      display: block;
+    }
+  }
 }
 
 @media (max-width: 900px) {

@@ -1,5 +1,6 @@
 import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
 import { type ArchiveTables, readArchiveTables } from '@app/utils/archive-tables';
+import { isRelegated } from '@app/utils/season-outcome';
 import { seasonCompetitionName } from '@app/utils/league-system-history';
 import type { LeagueState, LeagueTableEntry, Team } from './league.models';
 import type { SeasonsDocument } from './services/data-bundle.models';
@@ -54,13 +55,6 @@ export const LeagueStore = signalStore(
                 clubIdsByTeamId.get(teamId)!.add(clubId);
               }
 
-              // Calculate goalDifference if not provided
-              const goalDifference =
-                row.goalDifference ??
-                (typeof row.goalsFor === 'number' && typeof row.goalsAgainst === 'number'
-                  ? row.goalsFor - row.goalsAgainst
-                  : null);
-
               tables.push({
                 season: year,
                 tier: tierName,
@@ -73,7 +67,7 @@ export const LeagueStore = signalStore(
                 lost: row.lost,
                 goalsFor: row.goalsFor,
                 goalsAgainst: row.goalsAgainst,
-                goalDifference,
+                goalDifference: row.goalDifference ?? null,
                 goalAverage: row.goalAverage,
                 points: row.points,
                 notes: row.notes,
@@ -82,6 +76,7 @@ export const LeagueStore = signalStore(
                 isExpansionTeam: row.isExpansionTeam,
                 wasReElected: row.wasReElected,
                 wasReprieved: row.wasReprieved,
+                outcomeStatus: row.outcomeStatus ?? null,
               });
             });
           });
@@ -209,14 +204,8 @@ export const LeagueStore = signalStore(
         tier: string
       ): { promoted: Team[]; relegated: Team[] } {
         const tableData = this.getFullTable(season, tier);
-        let promotedTeams = [];
-        let relegatedTeams = [];
-        if (!tableData?.length) {
-          return { promoted: [], relegated: [] };
-        }
-
-        promotedTeams = tier === 'tier1' ? [] : tableData.filter((entry) => entry.wasPromoted);
-        relegatedTeams = tableData.filter((entry) => entry.wasRelegated);
+        const promotedTeams = tableData.filter((entry) => entry.wasPromoted);
+        const relegatedTeams = tableData.filter(isRelegated);
 
         return {
           promoted: promotedTeams.map((entry) => this.getTeamById(entry.teamId)),

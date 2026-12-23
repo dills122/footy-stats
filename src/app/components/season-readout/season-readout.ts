@@ -14,6 +14,7 @@ import type { ECharts } from 'echarts/core';
 interface SeasonReading {
   season: number;
   detail: string;
+  hasRows?: boolean;
 }
 
 @Component({
@@ -33,7 +34,13 @@ interface SeasonReading {
             }
           </select>
         </label>
-        <button type="button" (click)="viewRows(current.season)">View season data</button>
+        <button
+          type="button"
+          [disabled]="current.hasRows === false"
+          (click)="viewRows(current.season)"
+        >
+          View season data
+        </button>
       </div>
       <p aria-live="polite" aria-atomic="true">
         {{ formatSeason(current.season) }} · {{ current.detail }}
@@ -74,6 +81,11 @@ interface SeasonReading {
       border: 0;
       text-decoration: underline;
       text-underline-offset: 3px;
+    }
+    button:disabled {
+      cursor: default;
+      text-decoration: none;
+      opacity: 0.65;
     }
     p {
       margin: 6px 0;

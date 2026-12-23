@@ -202,7 +202,7 @@
       </div>
       <div class="chip-list">
         @for (alias of club()!.derived.aliases; track alias) {
-        <a [routerLink]="['/teams']" [queryParams]="{ letter: aliasLetter(alias) }">{{ alias }}</a>
+        <a [routerLink]="['/teams']" [queryParams]="{ q: alias }">{{ alias }}</a>
         }
       </div>
       @if (displayNamePeriods().length) {
@@ -268,10 +268,12 @@
         <span>{{ gapRows().length }} gaps</span>
       </div>
       <div class="gap-list">
-        @for (gap of gapRows().slice(0, 6); track gap.fromSeason + '-' + gap.toSeason + gap.reason)
-        {
+        @for (gap of gapRows(); track gap.fromSeason + '-' + gap.toSeason + gap.reason) {
         <div>
-          <strong>{{ gap.fromSeason }}-{{ gap.toSeason }}</strong>
+          <strong>
+            {{ gap.fromSeason }}@if (gap.toSeason !== gap.fromSeason) {–{{ gap.toSeason ?? 'present'
+            }}}
+          </strong>
           <span [class.suspension-note]="gap.isOfficialSuspension">
             {{ gap.reason === 'official-competition-paused' ? 'League suspended during the war' :
             gap.reason }}

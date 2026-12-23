@@ -4,17 +4,17 @@ export const TEAM_DIRECTORY_FILTERS = [
   {
     id: 'all',
     label: 'All',
-    description: 'Every club name in the archive',
+    description: 'Every tracked club in the archive',
   },
   {
     id: 'active',
     label: 'Active',
-    description: 'Seen in the latest tracked season',
+    description: 'Clubs marked active in the archive',
   },
   {
     id: 'historical',
     label: 'Historical',
-    description: 'Not seen in the latest tracked season',
+    description: 'Clubs with a recorded past status, including mergers and closures',
   },
   {
     id: 'top-flight',
@@ -46,7 +46,8 @@ export interface TeamDirectoryItem extends Team {
   firstSeenSeason: number | null;
   lastSeenSeason: number | null;
   totalSeasonsSeen: number;
-  status: 'active' | 'historical';
+  status: string;
+  aliases?: string[];
 }
 
 export function isTeamDirectoryFilter(value: string): value is TeamDirectoryFilter {

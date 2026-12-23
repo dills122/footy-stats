@@ -17,7 +17,7 @@ export const ClubMetadataStore = signalStore(
   }),
   withMethods((store) => {
     let clubIdIndex = new Map<string, ClubMetadata>();
-    let aliasIndex = new Map<string, string>();
+    let aliasIndex = new Map<string, string | null>();
     let nameSeasonIndex = new Map<string, string>();
 
     return {
@@ -26,17 +26,26 @@ export const ClubMetadataStore = signalStore(
       },
       prepareHydration(document: ClubMetadataDocument) {
         const ids = new Map<string, ClubMetadata>();
-        const aliases = new Map<string, string>();
+        const aliases = new Map<string, string | null>();
         const names = new Map<string, string>();
         const clubs: Record<string, ClubMetadata> = {};
 
         Object.entries(document.clubs).forEach(([clubId, metadataRecord]) => {
-          const metadata = { ...metadataRecord, clubId };
+          // Existing routes and relationships use the document key. Retain the
+          // generator's clubId separately, including when it is a different slug.
+          const metadata = {
+            ...metadataRecord,
+            clubKey: clubId,
+            clubId: metadataRecord.clubId ?? clubId,
+          };
           clubs[clubId] = metadata;
           ids.set(clubId, metadata);
+          if (!Object.hasOwn(document.clubs, metadata.clubId)) ids.set(metadata.clubId, metadata);
 
           metadata.derived.aliases.forEach((alias) => {
-            aliases.set(normalizeClubMetadataKey(alias), clubId);
+            const key = normalizeClubMetadataKey(alias);
+            // A season-free lookup cannot choose between different clubs with the same name.
+            aliases.set(key, aliases.has(key) && aliases.get(key) !== clubId ? null : clubId);
           });
 
           metadata.derived.observedNames.forEach((observedName) => {

@@ -285,6 +285,7 @@ export class TierProfile {
       competition: this.tierLabel(),
       era: this.selectedEraFilter().label,
       seasonRange: this.seasonRangeLabel(),
+      placementBasis: 'First and second place follow the archived standings.',
       rows: profile?.totalRows ?? 0,
       seasons: profile?.seasons.length ?? 0,
       uniqueClubs: profile?.uniqueClubCount ?? 0,
@@ -324,10 +325,10 @@ export class TierProfile {
       );
     };
     const addRaces = (section: string, races: readonly TierRaceRow[]) => {
-      races.forEach((row, index) =>
+      races.forEach((row) =>
         rows.push({
           section,
-          rank: index + 1,
+          rank: races.findIndex((other) => Math.abs(other.gap) === Math.abs(row.gap)) + 1,
           season: row.season,
           competition: this.store.getCompetitionName(row.season, row.tier),
           gap: row.gap,
@@ -342,15 +343,15 @@ export class TierProfile {
     };
 
     addClubTotals('Most seasons', profile.mostSeasons);
-    addClubTotals('Most titles', profile.mostTitles);
+    addClubTotals('First-place finishes', profile.mostTitles);
     addClubTotals('Top-three finishes', profile.mostTopThreeFinishes);
     addRuns('Longest stays', profile.longestStays);
     addRuns('Longest active stays', profile.longestActiveStays);
     addClubTotals('Promotions in', profile.mostPromotionsIn);
     addClubTotals('Relegations out', profile.mostRelegationsOut);
-    addRaces('Close title races', profile.closeTitleRaces);
-    addRaces('Close survival races', profile.closeSurvivalRaces);
-    addRaces('Close promotion races', profile.closePromotionRaces);
+    addRaces('First vs second', profile.closeTitleRaces);
+    addRaces('Place above highest-ranked relegated club', profile.closeSurvivalRaces);
+    addRaces('Place below lowest-ranked promoted club', profile.closePromotionRaces);
     profile.notableSeasons.forEach((row) =>
       rows.push({
         section: 'Notable seasons',
@@ -366,7 +367,7 @@ export class TierProfile {
       rows.push({
         section: 'High-churn seasons',
         season: row.season,
-        promotedIn: row.promotedIn,
+        promotedIn: row.promotedIn ?? 'Untracked',
         relegatedOut: row.relegatedOut,
         totalMovement: row.totalMovement,
       })
@@ -438,7 +439,7 @@ export class TierProfile {
       };
     };
     return [
-      card('Most titles', 'Most titles in this tier', profile.mostTitles),
+      card('First-place finishes', 'First-place finishes in this tier', profile.mostTitles),
       card(
         'Top-three finishes',
         'Most top-three finishes in this tier',

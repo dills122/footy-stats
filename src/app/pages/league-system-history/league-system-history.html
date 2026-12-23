@@ -13,7 +13,7 @@
         filename="footy-stats-league-system-history"
         [summary]="exportSummary()"
         [rows]="exportRows()"
-        [data]="eras"
+        [data]="eras()"
       />
     </div>
   </header>
@@ -43,7 +43,7 @@
     </div>
 
     <div id="era-options" class="era-strip" aria-label="Choose a football tier era">
-      @for (era of eras; track era.id) {
+      @for (era of eras(); track era.id) {
       <button
         type="button"
         class="era-button"
@@ -82,7 +82,13 @@
           <div class="tier-leagues">
             @for (league of tier.leagues; track $index) {
             <div class="league-node">
+              @if(tier.examples?.[$index]; as example) {
+              <a class="app-club-link" routerLink="/tables" [queryParams]="example">
+                {{ league }} · {{ example.season }}
+              </a>
+              } @else {
               <strong>{{ league }}</strong>
+              }
             </div>
             }
           </div>

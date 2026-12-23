@@ -98,7 +98,7 @@ describe('LeagueDeepStats', () => {
 
     expect(element.textContent).toContain('Season Competitiveness');
     expect(element.querySelector('.competitiveness-chart')?.getAttribute('aria-label')).toBe(
-      'Title gap and table compression by season'
+      'First to second and table compression by season'
     );
     expect(element.textContent).toContain('Unique Clubs by Decade');
     expect(element.querySelector('.decade-chart')?.getAttribute('aria-label')).toBe(
@@ -138,6 +138,8 @@ describe('LeagueDeepStats', () => {
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
     expect(component.tierLabel()).toBe('Third tier');
+    // Churn combines the whole tier. Only individual table links identify a region.
+    expect(element.querySelector('.churn-table strong')?.textContent).toBe('1921');
     expect(component.competitivenessChartOptions()).toMatchObject({
       xAxis: { data: ['1921 North', '1921 South'] },
     });
@@ -193,22 +195,48 @@ describe('LeagueDeepStats', () => {
       },
       series: [
         {
-          name: 'Title gap',
+          name: 'First to second',
           type: 'line',
           data: [1, 3],
         },
         {
-          name: 'Champion to middle',
+          name: 'First to middle',
           type: 'line',
           data: [1, 3],
         },
         {
-          name: 'Champion to last',
+          name: 'First to last',
           type: 'line',
           data: [45, 45],
         },
       ],
     });
+  });
+
+  it('keeps signed and tied gaps consistent across the archive, chart, table and exports', () => {
+    const table = (firstPoints: number) => [
+      row('Crewe', 2, 69, 67, 43, false, false),
+      row('Swindon', 1, firstPoints, 62, 39, false, false),
+    ];
+    store.hydrate({
+      seasons: {
+        2019: { tier1: table(69) },
+        2020: { tier1: table(67) },
+        2021: { tier1: table(69) },
+      },
+    });
+    fixture.detectChanges();
+    expect(component.competitivenessChartOptions()).toMatchObject({
+      series: [{ data: [0, -2, 0] }, { data: [0, -2, 0] }, { data: [0, -2, 0] }],
+    });
+    expect(fixture.nativeElement.textContent).toContain('2 fewer points');
+    expect(fixture.nativeElement.textContent).toContain('A negative gap');
+    expect(fixture.nativeElement.textContent).not.toContain('+1 GD');
+    expect(component.exportRows().filter((r) => r['section'] === 'First vs second')).toMatchObject([
+      { season: 2021, rank: 1, gap: 0, tieBreakerGap: null, detail: 'level on points' },
+      { season: 2019, rank: 1, gap: 0, tieBreakerGap: null, detail: 'level on points' },
+      { season: 2020, rank: 3, gap: -2, primaryName: 'Swindon', detail: '2 fewer points' },
+    ]);
   });
 
   it('builds a unique clubs by decade chart', () => {

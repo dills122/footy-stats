@@ -121,6 +121,7 @@ describe('LeagueTable', () => {
       {
         ...row,
         teamId: 2,
+        pos: 2,
         teamName: 'Manchester United',
         clubId: 'manchester united',
         won: 4,

@@ -4,6 +4,8 @@ const nicknames = new Map([
   ['man utd', 'manchester united'],
   ['man united', 'manchester united'],
   ['man city', 'manchester city'],
+  ['qpr', 'queens park rangers'],
+  ['mk dons', 'milton keynes dons'],
   ['spurs', 'tottenham hotspur'],
   ['wolves', 'wolverhampton wanderers'],
   ['gunners', 'arsenal'],

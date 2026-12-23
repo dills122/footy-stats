@@ -30,6 +30,29 @@ Running site: [FootyStats](https://footy.dsteele.dev/)
 - Print-friendly table, club, league, and deep-stat views.
 - In-app data issue reporting for specific pages, clubs, seasons, or tables.
 
+## How the site reads the archive
+
+Standings and their downloads follow the archived `pos`, including gaps and ties.
+The site keeps the supplied points, goals and outcome flags. A missing goal difference
+stays unavailable. Zero-game entries stay in the standings and table-size comparisons,
+but cannot win performance awards. First place describes a recorded position. It does
+not certify that the competition awarded a title.
+
+The site calculates summaries such as points per game, shared records and gaps between
+placed clubs. Equal points alone do not identify the deciding rule. Promotion and
+relegation comparisons describe adjacent positions. A recorded reprieve takes precedence
+over a relegation marker in movement totals. Both flags remain available in table exports.
+
+The club counter and directory count distinct club identities. Search includes historical
+names, QPR and MK Dons. Active status comes from club metadata. Where multiple clubs
+shared a name, Movement and Compare offer earlier identities by their recorded years.
+A plain-name link resolves to the most recent namesake. Profile URLs use the archive
+dictionary key. Where that differs from the generated ID, exports distinguish the route
+key from `sourceClubId`.
+
+Run `pnpm test --runInBand league-tables-viewer.spec.ts` after an archive update to
+compare the viewer and export fields with every bundled standings row.
+
 ## Data Updates
 
 The app ships with JSON data in `src/assets`, then checks

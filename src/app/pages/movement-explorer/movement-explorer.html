@@ -372,16 +372,17 @@
         </thead>
         <tbody>
           @for (point of series.points; track $index) {
-          <tr [attr.data-season]="point.season" tabindex="-1">
+          <tr
+            [attr.data-season]="focusedTeamId() === null || focusedTeamId() === series.teamId ? point.season : null"
+            tabindex="-1"
+          >
             <th scope="row">{{ point.season }}</th>
             <td>
+              <strong class="jump-club">{{ series.teamName }}</strong>
               @if (point.teamName !== series.teamName) { {{ point.teamName }} · } {{
               point.competition }}
             </td>
-            <td>
-              @if (point.wasPromoted) { Promoted } @if (point.wasRelegated) { Relegated } @if
-              (!point.wasPromoted && !point.wasRelegated) { — }
-            </td>
+            <td>{{ outcomeLabel(point) ?? '—' }}</td>
           </tr>
           }
         </tbody>

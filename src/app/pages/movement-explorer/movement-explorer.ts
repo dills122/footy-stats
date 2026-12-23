@@ -1,3 +1,4 @@
+import { ClubMetadataStore } from '@app/store/club-metadata.store';
 import { CommonModule } from '@angular/common';
 import {
   afterNextRender,
@@ -37,18 +38,27 @@ import { AppTheme, ThemeService } from '@app/services/theme.service';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
 import { competitionLevel } from '@app/utils/competition-level';
-import { getClubIdentityNames } from '@app/utils/club-aliases';
+import { buildClubSelections } from '@app/utils/club-selections';
 import { normalizeClubSearch } from '@app/utils/club-search';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
-import { getWartimeSuspensionRanges } from '@app/utils/wartime-suspensions';
+import {
+  getWartimeSuspensionLabelForSpan,
+  getWartimeSuspensionRanges,
+} from '@app/utils/wartime-suspensions';
+import { isRelegated, outcomeLabel } from '@app/utils/season-outcome';
 
 interface TeamSeriesPoint {
+  teamId: number;
+  clubId: string | null;
   teamName: string;
   season: number;
   tier: number;
   competition: string;
   wasPromoted: boolean;
   wasRelegated: boolean;
+  wasReprieved: boolean;
+  wasReElected: boolean;
+  outcomeStatus?: string | null;
 }
 
 interface TeamSeries {
@@ -420,6 +430,7 @@ echarts.use([
 })
 export class MovementExplorer {
   private store = inject(LeagueStore);
+  private readonly clubMetadata = inject(ClubMetadataStore);
   protected readonly loadStatus = inject(DataLoaderService).loadStatus;
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -463,6 +474,7 @@ export class MovementExplorer {
       )?.id ?? null
   );
   protected readonly seasonDataOpen = signal(false);
+  protected readonly outcomeLabel = outcomeLabel;
   isCompactViewport = signal<boolean>(this.readIsCompactViewport());
   protected readonly selectedSeason = linkedSignal(() => this.selectedRange().at(-1) ?? null);
   private lastRouteQuery?: ParamMap;
@@ -473,12 +485,14 @@ export class MovementExplorer {
     initialValue: this.route.snapshot.queryParamMap,
   });
 
-  teams = computed(() =>
-    this.store
-      .getTeams()
-      .slice()
-      .sort((a, b) => a.name.localeCompare(b.name))
+  private readonly clubIndex = computed(() =>
+    buildClubSelections(
+      this.store.getTeams(),
+      this.entries(),
+      this.clubMetadata.getAllClubMetadata()
+    )
   );
+  teams = computed(() => this.clubIndex().options);
   seasons = computed(() =>
     this.store
       .getSeasons()
@@ -488,30 +502,6 @@ export class MovementExplorer {
   minSeason = computed(() => this.seasons()[0] ?? 1888);
   maxSeason = computed(() => this.seasons()[this.seasons().length - 1] ?? 2024);
   entries = computed(() => this.store.getFullTable());
-
-  // One selection per club, named after its latest record. Never merge ambiguous names
-  // that the archive associates with more than one club ID.
-  private readonly clubIndex = computed(() => {
-    const identities = new Map(
-      this.teams().map((team) => [
-        team.id,
-        team.clubIds.length === 1 ? team.clubIds[0] : getClubIdentityNames(team.name)[0],
-      ])
-    );
-    const latest = new Map<string, { season: number; teamId: number }>();
-    for (const entry of this.entries()) {
-      const identity = identities.get(entry.teamId)!;
-      if ((latest.get(identity)?.season ?? -1) < entry.season) latest.set(identity, entry);
-    }
-    const byId = new Map<number, number>();
-    const byName = new Map<string, number>();
-    for (const team of this.teams()) {
-      const id = latest.get(identities.get(team.id)!)?.teamId ?? team.id;
-      byId.set(team.id, id);
-      byName.set(team.name, id);
-    }
-    return { byId, byName };
-  });
 
   selectedTeams = computed(() => {
     const selectedIds = new Set(this.selectedTeamIds());
@@ -658,42 +648,34 @@ export class MovementExplorer {
       return [];
     }
 
-    const selectedIds = new Set(selected);
-    const { byId } = this.clubIndex();
-    const dataByTeam = new Map<number, TeamSeriesPoint[]>();
-    this.entries().forEach((entry) => {
-      const selectedTeamId = byId.get(entry.teamId);
-      if (selectedTeamId === undefined || !selectedIds.has(selectedTeamId)) {
-        return;
-      }
-      if (!range.has(entry.season)) {
-        return;
-      }
-
-      if (!dataByTeam.has(selectedTeamId)) {
-        dataByTeam.set(selectedTeamId, []);
-      }
-
-      dataByTeam.get(selectedTeamId)!.push({
-        teamName: this.store.getTeamNameById(entry.teamId),
-        season: entry.season,
-        tier: competitionLevel(entry.season, entry.tier),
-        competition: this.store.getCompetitionName(entry.season, entry.tier),
-        wasPromoted: entry.wasPromoted,
-        wasRelegated: entry.wasRelegated,
-      });
-    });
-
+    const { optionById, entriesFor } = this.clubIndex();
     return selected
       .map((teamId, idx) => {
-        const team = this.store.getTeamById(teamId);
-        const points = (dataByTeam.get(teamId) ?? []).slice().sort((a, b) => a.season - b.season);
+        const team = optionById.get(teamId);
+        const points = entriesFor(teamId)
+          .filter((entry) => range.has(entry.season))
+          .map(
+            (entry): TeamSeriesPoint => ({
+              teamId: entry.teamId,
+              clubId: entry.clubId,
+              teamName: this.store.getTeamNameById(entry.teamId),
+              season: entry.season,
+              tier: competitionLevel(entry.season, entry.tier),
+              competition: this.store.getCompetitionName(entry.season, entry.tier),
+              wasPromoted: entry.wasPromoted,
+              wasRelegated: entry.wasRelegated,
+              wasReprieved: entry.wasReprieved,
+              wasReElected: entry.wasReElected,
+              outcomeStatus: entry.outcomeStatus,
+            })
+          )
+          .sort((a, b) => a.season - b.season);
         if (!team || !points.length) {
           return null;
         }
         return {
           teamId,
-          teamName: points.at(-1)!.teamName,
+          teamName: team.id < 0 ? team.name : points.at(-1)!.teamName,
           dash: PATH_DASHES[idx],
           color: teamColorPool[idx % teamColorPool.length],
           points,
@@ -721,13 +703,20 @@ export class MovementExplorer {
   exportRows = computed<ExportRow[]>(() =>
     this.teamSeries().flatMap((series) =>
       series.points.map((point) => ({
-        teamId: series.teamId,
+        teamId: point.teamId,
+        clubId: point.clubId,
+        sourceClubId: point.clubId
+          ? (this.clubMetadata.getClubById(point.clubId)?.clubId ?? point.clubId)
+          : null,
         teamName: point.teamName,
         season: point.season,
         tier: point.tier,
         tierLabel: point.competition,
         wasPromoted: point.wasPromoted,
         wasRelegated: point.wasRelegated,
+        wasReprieved: point.wasReprieved,
+        wasReElected: point.wasReElected,
+        outcomeStatus: point.outcomeStatus,
       }))
     )
   );
@@ -765,25 +754,32 @@ export class MovementExplorer {
   });
 
   protected readonly readings = computed(() => {
+    const focused = this.focusedTeamId();
     const series = this.teamSeries().map((team) => ({
+      id: team.teamId,
       name: team.teamName,
       points: new Map(team.points.map((point) => [point.season, point])),
     }));
-    return this.selectedRange().map((season) => ({
-      season,
-      detail: series
-        .map(({ name, points }) => {
-          const point = points.get(season);
-          if (!point) return name + ' (no record)';
-          const movement = point.wasPromoted
-            ? ', promoted'
-            : point.wasRelegated
-              ? ', relegated'
-              : '';
-          return `${point.teamName} (Tier ${point.tier}${movement}) — ${point.competition}`;
-        })
-        .join(' · '),
-    }));
+    return this.selectedRange().map((season) => {
+      const hasRows = series.some(
+        ({ id, points }) => (focused === null || id === focused) && points.has(season)
+      );
+      const suspension =
+        !series.some(({ points }) => points.has(season)) &&
+        getWartimeSuspensionLabelForSpan(season, season);
+      const detail = suspension
+        ? `League suspended during the ${suspension}.`
+        : series
+            .map(({ name, points }) => {
+              const point = points.get(season);
+              if (!point) return name + ' (no record)';
+              const label = outcomeLabel(point);
+              const movement = label ? ', ' + label.toLowerCase() : '';
+              return `${point.teamName} (Tier ${point.tier}${movement}) — ${point.competition}`;
+            })
+            .join(' · ');
+      return { season, detail, hasRows };
+    });
   });
 
   chartOptions = computed<EChartsCoreOption>(() => {
@@ -861,14 +857,12 @@ export class MovementExplorer {
           itemStyle: { color: '#16a34a', borderColor: '#0f172a', borderWidth: 1 },
         }));
 
-      const relegatedMarkers = team.points
-        .filter((point) => point.wasRelegated)
-        .map((point) => ({
-          coord: [String(point.season), point.tier],
-          symbol: 'diamond',
-          symbolSize: 9,
-          itemStyle: { color: '#dc2626', borderColor: '#0f172a', borderWidth: 1 },
-        }));
+      const relegatedMarkers = team.points.filter(isRelegated).map((point) => ({
+        coord: [String(point.season), point.tier],
+        symbol: 'diamond',
+        symbolSize: 9,
+        itemStyle: { color: '#dc2626', borderColor: '#0f172a', borderWidth: 1 },
+      }));
 
       return {
         name: team.teamName,
@@ -1113,7 +1107,7 @@ export class MovementExplorer {
 
   setSelectedTeamIds(ids: number[]) {
     this.legacyLink.set(false);
-    this.setRequestedNames(ids.map((id) => this.store.getTeamNameById(id)));
+    this.setRequestedNames(ids.map((id) => this.clubIndex().optionById.get(id)!.name));
   }
 
   addTeam(teamId: number) {
@@ -1234,7 +1228,7 @@ export class MovementExplorer {
   toggleFocusedTeam(teamId: number) {
     if (!this.visibleTeamIds().has(teamId)) return;
     this.focusedName.set(
-      this.focusedTeamId() === teamId ? null : this.store.getTeamNameById(teamId)
+      this.focusedTeamId() === teamId ? null : this.clubIndex().optionById.get(teamId)!.name
     );
   }
 
@@ -1397,7 +1391,7 @@ export class MovementExplorer {
     const { byName } = this.clubIndex();
     const canonical = names.map((name) => {
       const id = byName.get(name);
-      return id === undefined ? name : this.store.getTeamNameById(id);
+      return id === undefined ? name : this.clubIndex().optionById.get(id)!.name;
     });
     this.requestedNames.set([...new Set(canonical)].slice(0, this.maxSelectedTeams));
   }

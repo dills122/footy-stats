@@ -1,3 +1,4 @@
+import { isRelegated } from './season-outcome';
 import type { LeagueTableEntry } from '@app/store/league.models';
 import { isWartimeSuspensionSpan } from './wartime-suspensions';
 
@@ -36,9 +37,7 @@ export function buildClubPerformanceMilestones(
   const promotionSeasons = sortedEntries
     .filter((entry) => entry.wasPromoted)
     .map((entry) => entry.season);
-  const relegationSeasons = sortedEntries
-    .filter((entry) => entry.wasRelegated)
-    .map((entry) => entry.season);
+  const relegationSeasons = sortedEntries.filter(isRelegated).map((entry) => entry.season);
 
   return {
     firstEntry: sortedEntries[0] ?? null,
