@@ -1,4 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
+import { LeagueStore } from '@app/store/league.store';
+import { formatSeason } from '@app/utils/format-season';
 import { DataUpdateService } from '@app/store/services/data-update.service';
 
 @Component({
@@ -7,6 +9,11 @@ import { DataUpdateService } from '@app/store/services/data-update.service';
   styleUrl: './data-update-banner.scss',
 })
 export class DataUpdateBannerComponent {
+  private readonly league = inject(LeagueStore);
+  protected readonly latestSeason = computed(() => {
+    const seasons = this.league.getSeasons();
+    return seasons.length ? formatSeason(Math.max(...seasons)) : null;
+  });
   protected readonly dataUpdates = inject(DataUpdateService);
   protected readonly currentStatus = computed(() => {
     const installStatus = this.dataUpdates.installStatus();
@@ -21,6 +28,7 @@ export class DataUpdateBannerComponent {
   );
   protected readonly shouldShow = computed(
     () =>
+      this.dataUpdates.hasLocalOverride() ||
       this.dataUpdates.updateAvailable() ||
       this.dataUpdates.installStatus() === 'installed' ||
       this.dataUpdates.checkStatus() === 'error' ||

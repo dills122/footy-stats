@@ -22,31 +22,37 @@ export const ClubMetadataStore = signalStore(
 
     return {
       hydrate(document: ClubMetadataDocument) {
-        clubIdIndex = new Map<string, ClubMetadata>();
-        aliasIndex = new Map<string, string>();
-        nameSeasonIndex = new Map<string, string>();
+        this.prepareHydration(document)();
+      },
+      prepareHydration(document: ClubMetadataDocument) {
+        const ids = new Map<string, ClubMetadata>();
+        const aliases = new Map<string, string>();
+        const names = new Map<string, string>();
         const clubs: Record<string, ClubMetadata> = {};
 
         Object.entries(document.clubs).forEach(([clubId, metadataRecord]) => {
           const metadata = { ...metadataRecord, clubId };
           clubs[clubId] = metadata;
-          clubIdIndex.set(clubId, metadata);
+          ids.set(clubId, metadata);
 
           metadata.derived.aliases.forEach((alias) => {
-            aliasIndex.set(normalizeClubMetadataKey(alias), clubId);
+            aliases.set(normalizeClubMetadataKey(alias), clubId);
           });
 
           metadata.derived.observedNames.forEach((observedName) => {
             observedName.seasonsSeen.forEach((season) => {
-              nameSeasonIndex.set(nameSeasonKey(observedName.rawName, season), clubId);
+              names.set(nameSeasonKey(observedName.rawName, season), clubId);
             });
           });
         });
 
-        patchState(store, {
-          clubs,
-          generatedAt: document.metadata.generatedAt,
-        });
+        const generatedAt = document.metadata.generatedAt;
+        return () => {
+          clubIdIndex = ids;
+          aliasIndex = aliases;
+          nameSeasonIndex = names;
+          patchState(store, { clubs, generatedAt });
+        };
       },
       getAllClubMetadata(): Record<string, ClubMetadata> {
         return store.clubs();
@@ -55,9 +61,12 @@ export const ClubMetadataStore = signalStore(
         return store.generatedAt();
       },
       getClubById(clubId: string): ClubMetadata | null {
+        // Track the archive even when the current index has no match.
+        store.clubs();
         return clubIdIndex.get(clubId) ?? null;
       },
       getClubIdForTeamSeason(teamName: string, season: number): string | null {
+        store.clubs();
         return nameSeasonIndex.get(nameSeasonKey(teamName, season)) ?? null;
       },
       getClubByTeamSeason(teamName: string, season: number): ClubMetadata | null {
@@ -65,6 +74,7 @@ export const ClubMetadataStore = signalStore(
         return clubId ? this.getClubById(clubId) : null;
       },
       getClubByAlias(alias: string): ClubMetadata | null {
+        store.clubs();
         const clubId = aliasIndex.get(normalizeClubMetadataKey(alias));
         return clubId ? this.getClubById(clubId) : null;
       },

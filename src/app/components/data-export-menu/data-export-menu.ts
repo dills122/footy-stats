@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { DataIssueReportDialogService } from '@app/components/data-issue-report-dialog/data-issue-report-dialog.service';
@@ -39,6 +39,8 @@ export class DataExportMenu {
   rows = input<readonly ExportRow[]>([]);
   data = input<unknown>(undefined);
   menuLabel = input<string>();
+  showPrint = input(false);
+  printRequested = output<void>();
   reportContext = input<DataIssueReportContext>();
   reportLabel = input('Report data issue');
 

@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, Injectable, inject, signal } from '@angular/core';
 import { lastValueFrom } from 'rxjs';
+import { readArchiveTables } from '@app/utils/archive-tables';
 import type { ClubMetadataDocument } from '../club-metadata.models';
 import { ClubMetadataStore } from '../club-metadata.store';
 import { LeagueStore } from '../league.store';
@@ -61,14 +62,10 @@ export class DataLoaderService {
   }
 
   async installOverride(bundle: InstalledDataBundle): Promise<void> {
+    // Build and validate both documents before replacing a working persisted archive.
+    const activate = this.prepareOverride(bundle);
     await this.overrideStorage.write(bundle);
-    this.hydrateBundle(bundle.seasonsDocument, bundle.clubMetadataDocument, {
-      source: 'local-override',
-      version: bundle.manifest.version,
-      generatedAt: bundle.manifest.generatedAt,
-      gitSha: bundle.manifest.gitSha,
-      installedAt: bundle.installedAt,
-    });
+    activate();
     this.status.set('loaded');
     this.error.set(null);
   }
@@ -81,15 +78,15 @@ export class DataLoaderService {
   }
 
   private async fetchAndHydrate(): Promise<void> {
-    const override = await this.overrideStorage.read();
-    if (override) {
-      this.hydrateBundle(override.seasonsDocument, override.clubMetadataDocument, {
-        source: 'local-override',
-        version: override.manifest.version,
-        generatedAt: override.manifest.generatedAt,
-        gitSha: override.manifest.gitSha,
-        installedAt: override.installedAt,
-      });
+    let activateOverride: (() => void) | undefined;
+    try {
+      const override = await this.overrideStorage.read();
+      if (override) activateOverride = this.prepareOverride(override);
+    } catch {
+      // Restricted storage or a damaged local bundle must not block the shipped archive.
+    }
+    if (activateOverride) {
+      activateOverride();
       return;
     }
 
@@ -98,19 +95,33 @@ export class DataLoaderService {
       lastValueFrom(this.http.get<ClubMetadataDocument>('assets/club-metadata.json')),
     ]);
 
-    this.hydrateBundle(data, clubMetadata, this.buildShippedDataInfo(data, clubMetadata));
+    this.prepareBundle(data, clubMetadata, this.buildShippedDataInfo(data, clubMetadata))();
   }
 
-  private hydrateBundle(
+  private prepareOverride(bundle: InstalledDataBundle) {
+    return this.prepareBundle(bundle.seasonsDocument, bundle.clubMetadataDocument, {
+      source: 'local-override',
+      version: bundle.manifest.version,
+      generatedAt: bundle.manifest.generatedAt,
+      gitSha: bundle.manifest.gitSha,
+      installedAt: bundle.installedAt,
+    });
+  }
+
+  private prepareBundle(
     data: SeasonsDocument,
     clubMetadata: ClubMetadataDocument,
     info: ActiveDataInfo
   ) {
-    this.clubMetadataStore.hydrate(clubMetadata);
-    this.store.hydrate(data, (teamName, season) =>
-      this.clubMetadataStore.getClubIdForTeamSeason(teamName, season)
-    );
-    this.activeData.set(info);
+    const tables = readArchiveTables(data);
+    const activateClubs = this.clubMetadataStore.prepareHydration(clubMetadata);
+    return () => {
+      activateClubs();
+      this.store.hydrateTables(tables, (teamName, season) =>
+        this.clubMetadataStore.getClubIdForTeamSeason(teamName, season)
+      );
+      this.activeData.set(info);
+    };
   }
 
   private buildShippedDataInfo(

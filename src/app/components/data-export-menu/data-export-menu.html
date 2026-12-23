@@ -3,7 +3,7 @@
   type="button"
   class="export-menu-trigger"
   [matMenuTriggerFor]="actionsMenu"
-  [disabled]="!hasExportData() && !reportContext()"
+  [disabled]="!hasExportData() && !reportContext() && !showPrint()"
 >
   <span>{{ label }}</span>
   <mat-icon aria-hidden="true">expand_more</mat-icon>
@@ -20,6 +20,11 @@
     >
       <mat-icon aria-hidden="true">{{ option.icon }}</mat-icon>
       <span>Export {{ option.label }}</span>
+    </button>
+    } @if (showPrint()) {
+    <button type="button" mat-menu-item (click)="printRequested.emit()">
+      <mat-icon aria-hidden="true">print</mat-icon>
+      <span>Print</span>
     </button>
     } @if (reportContext(); as context) {
     <button type="button" mat-menu-item (click)="reportIssue(context)">

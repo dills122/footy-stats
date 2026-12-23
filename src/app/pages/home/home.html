@@ -5,8 +5,7 @@
         <p class="app-page-eyebrow">English Football Archive</p>
         <h1 class="app-page-title">Explore English football history.</h1>
         <p class="app-page-lede">
-          FootyStats brings league tables, club histories, promotion paths, and long-run patterns
-          into one searchable reference for the English game.
+          Find your club, compare league finishes or follow a promotion run through the divisions.
         </p>
       </div>
     </header>
@@ -22,10 +21,21 @@
       aria-label="Archive coverage"
       [attr.aria-busy]="archiveBusy() ? 'true' : null"
     >
-      @for (stat of archiveStats(); track stat.label) {
+      @for (stat of archiveStats(); track stat.label; let board = $index) {
       <span>
-        @if (archiveLoaded()) {
-        <strong class="archive-count">{{ stat.value | number }}</strong>
+        @if (archiveLoaded()) { @let count = (stat.value | number) ?? '';
+        <strong class="archive-count">
+          <span class="sr-only">{{ count }}</span>
+          <span class="ticker" aria-hidden="true" [style.--board]="board">
+            @for (digit of count; track $index; let wheel = $index) {
+            <span class="wheel" [style.--wheel]="wheel">
+              @for (face of flapFaces(digit); track $index) {
+              <span class="flap" [style.--step]="$index" [attr.data-face]="face"></span>
+              }
+            </span>
+            }
+          </span>
+        </strong>
         } @else {
         <strong
           class="archive-count metric-placeholder"
@@ -45,38 +55,33 @@
     }
 
     <div class="cta-row">
-      <a mat-flat-button routerLink="/tables">Browse Tables</a>
-      <a mat-stroked-button routerLink="/teams">Explore Clubs</a>
-      <a mat-stroked-button routerLink="/movement">Track Movement</a>
+      <form role="search" (submit)="searchClubs($event, clubSearch.value)">
+        <input #clubSearch type="search" aria-label="Search clubs" placeholder="Club or nickname" />
+        <button mat-flat-button type="submit">Find club</button>
+      </form>
+      <a mat-stroked-button routerLink="/tables">Browse tables</a>
     </div>
   </section>
 
-  <section class="archive-sections" aria-label="Archive pathways">
+  <section class="archive-sections" aria-label="Explore the archive">
     <article class="archive-section">
-      <p class="section-kicker">Tables</p>
-      <h2>Season records from the Football League era to today</h2>
-      <p>
-        Read each campaign as a preserved table, with standings, scoring, and relegation context.
-      </p>
-      <a routerLink="/tables">Open table archive</a>
+      <p class="section-kicker">1888/89 · First season</p>
+      <h2>Who topped the first Football League table?</h2>
+      <a routerLink="/tables" [queryParams]="{ season: 1888, tier: 'tier1' }">
+        See the 1888/89 standings
+      </a>
     </article>
     <article class="archive-section">
-      <p class="section-kicker">League system</p>
-      <h2>How the pyramid changed across football eras</h2>
-      <p>Compare tier names, regional splits, and modern National League levels by season.</p>
-      <a routerLink="/system">View tier infographic</a>
+      <p class="section-kicker">North London</p>
+      <h2>How often did Arsenal finish above Tottenham?</h2>
+      <a routerLink="/rivalries" [queryParams]="{ first: 'Arsenal', second: 'Tottenham Hotspur' }">
+        Compare league finishes
+      </a>
     </article>
     <article class="archive-section">
-      <p class="section-kicker">Clubs</p>
-      <h2>A directory of clubs across eras</h2>
-      <p>Browse every tracked club and jump to outside references for deeper research.</p>
-      <a routerLink="/teams">Browse club index</a>
-    </article>
-    <article class="archive-section">
-      <p class="section-kicker">Movement</p>
-      <h2>Promotion and relegation paths over time</h2>
-      <p>Compare how clubs move through the pyramid across selected season windows.</p>
-      <a routerLink="/movement">Explore movement</a>
+      <p class="section-kicker">Premier League era</p>
+      <h2>How have the Big Six moved since 1992?</h2>
+      <a routerLink="/movement">Trace club paths</a>
     </article>
   </section>
 </div>

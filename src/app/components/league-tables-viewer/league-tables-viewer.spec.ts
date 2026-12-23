@@ -85,6 +85,12 @@ describe('LeagueTablesViewer', () => {
     expect(component.selectedLeague()).toBe('tier1');
     expect(component.tableControlsReady()).toBe(true);
     expect(component.tableResultKey()).toBe('2025:tier1');
+    expect(element.querySelector('.record-selection')?.textContent).toContain(
+      '2025/26 Premier League'
+    );
+    expect(element.querySelector('.record-selection')?.textContent).toContain(
+      'Latest archived season'
+    );
     expect(element.querySelectorAll('.field-placeholder')).toHaveLength(0);
     expect(element.querySelector('.record-header-action button')?.textContent).toContain(
       'Table tools'
@@ -98,6 +104,18 @@ describe('LeagueTablesViewer', () => {
 
     expect(component.tableRevealActive()).toBe(true);
     expect(element.querySelector('.table-result--revealed')).toBeTruthy();
+  });
+
+  it('shows both years in the season selector while retaining the start year as the key', async () => {
+    store.hydrate(tableArchiveFixture());
+    queryParamMap$.next(convertToParamMap({ season: '1992', tier: 'tier1' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('mat-select')?.textContent).toContain('1992/93');
+    expect(component.selectedYear()).toBe(1992);
   });
 
   it('opens a report from Table tools with the selected season and competition', () => {
@@ -190,13 +208,52 @@ describe('LeagueTablesViewer', () => {
     expect(component.selectedLeague()).toBe('tier1');
   });
 
-  it('falls back to an available competition without losing a valid linked season', () => {
+  it('offers the selected year and the next available season for a missing competition', () => {
     store.hydrate(tableArchiveFixture());
     queryParamMap$.next(convertToParamMap({ season: '1992', tier: 'tier7' }));
     fixture.detectChanges();
     expect(component.selectedYear()).toBe(1992);
-    expect(component.selectedLeague()).toBe('tier1');
+    expect(component.selectedLeague()).toBeUndefined();
+    expect(component.currentTable()).toBeNull();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('.record-selection')?.textContent).toContain('1992 · tier7');
+    expect(element.querySelector('app-data-export-menu')).toBeNull();
+    expect(element.querySelector('.table-result-placeholder')).toBeNull();
+    expect(
+      Array.from(element.querySelectorAll('.unavailable-table a'), (a) => a.getAttribute('href'))
+    ).toEqual(['/tables?season=1992&tier=tier1', '/tables?season=2025&tier=tier7']);
   });
+
+  it.each([
+    [1916, 'First World War', 1914, 1919],
+    [1942, 'Second World War', 1938, 1946],
+  ] as const)(
+    'explains the suspension in %i and links to the seasons on either side',
+    (year, reason, before, after) => {
+      queryParamMap$.next(convertToParamMap({ season: String(year), tier: 'tier1' }));
+      store.hydrate({
+        seasons: {
+          1888: { tier1: [tableRow('Preston')] },
+          [before]: { tier1: [tableRow('Arsenal')] },
+          [after]: { tier1: [tableRow('Arsenal')] },
+          2025: { tier1: [tableRow('Arsenal')] },
+        },
+      });
+      loadStatus.set('loaded');
+      fixture.detectChanges();
+      const element: HTMLElement = fixture.nativeElement;
+      expect(element.querySelector('.record-selection')?.textContent).toContain(String(year));
+      expect(element.querySelector('.unavailable-table')?.textContent).toContain(reason);
+      expect(element.querySelector('app-league-table')).toBeNull();
+      expect(
+        Array.from(element.querySelectorAll('.unavailable-table a'), (a) => a.getAttribute('href'))
+      ).toEqual([`/tables?season=${before}&tier=tier1`, `/tables?season=${after}&tier=tier1`]);
+      queryParamMap$.next(convertToParamMap({ season: String(after), tier: 'tier1' }));
+      fixture.detectChanges();
+      expect(element.querySelector('.unavailable-table')).toBeNull();
+      expect(component.tableResultKey()).toBe(`${after}:tier1`);
+    }
+  );
 
   it('uses the archived competition name for the displayed table, export and report', () => {
     queryParamMap$.next(convertToParamMap({ season: '1888', tier: 'tier1' }));
@@ -208,13 +265,17 @@ describe('LeagueTablesViewer', () => {
             metadata: { title: 'The Football League' },
           },
         },
+        2025: { tier1: [tableRow('Arsenal')] },
       },
     });
     fixture.detectChanges();
 
     const element: HTMLElement = fixture.nativeElement;
     expect(element.querySelector('.record-selection')?.textContent).toContain(
-      '1888 The Football League'
+      '1888/89 The Football League'
+    );
+    expect(element.querySelector('.record-selection')?.textContent).not.toContain(
+      'Latest archived season'
     );
     expect(component.exportSummary()).toMatchObject({ competition: 'The Football League' });
     expect(component.exportRows()[0]).toMatchObject({ competition: 'The Football League' });
@@ -253,9 +314,7 @@ describe('LeagueTablesViewer', () => {
       'national-league-regional',
     ]);
     expect(fixture.nativeElement.textContent).toContain('Parallel level 6 divisions');
-    expect(fixture.nativeElement.textContent).toContain(
-      'Tier7 should not be read as a true level 7'
-    );
+    expect(fixture.nativeElement.textContent).toContain('North and South play at the same level');
   });
 
   it('collapses and expands the preset strip from the control row', () => {

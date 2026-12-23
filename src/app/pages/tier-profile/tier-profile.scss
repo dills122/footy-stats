@@ -17,23 +17,6 @@
   min-width: 0;
 }
 
-.profile-top-actions {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.profile-action-links {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 .back-link {
   width: fit-content;
   color: var(--app-text-muted);
@@ -570,24 +553,6 @@
 @media (max-width: 620px) {
   .tier-profile {
     gap: 16px;
-  }
-
-  .profile-top-actions,
-  .profile-action-links {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .profile-action-links {
-    width: 100%;
-  }
-
-  .profile-action-links a {
-    justify-content: center;
-  }
-
-  .profile-action-links > * {
-    width: 100%;
   }
 
   .stat-grid {

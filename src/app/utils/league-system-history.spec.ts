@@ -13,12 +13,17 @@ describe('league system history', () => {
     expect(seasonCompetitionName(1921, 'tier4')).toBe('Third Division South');
     expect(seasonCompetitionName(2012, 'tier1', 'League tables')).toBe('Premier League');
     expect(seasonCompetitionName(2012, 'tier5', 'League tables')).toBe('Conference Premier');
+    expect(seasonCompetitionName(2019, 'tier6', 'National League North table')).toBe(
+      'National League North'
+    );
+    expect(seasonCompetitionName(2004, 'tier7', 'Conference South')).toBe('Conference South');
     expect(seasonCompetitionName(2025, 'tier7', 'South')).toBe('National League South');
   });
 
   it('maps key seasons to the correct football tier era', () => {
     expect(leagueSystemEraForSeason(1888).id).toBe('founding-league');
     expect(leagueSystemEraForSeason(1892).id).toBe('two-division-league');
+    expect(leagueSystemEraForSeason(1920).id).toBe('third-division');
     expect(leagueSystemEraForSeason(1921).id).toBe('regional-third');
     expect(leagueSystemEraForSeason(1958).id).toBe('four-division-league');
     expect(leagueSystemEraForSeason(1992).id).toBe('premier-league-split');
