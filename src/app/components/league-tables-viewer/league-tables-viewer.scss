@@ -103,12 +103,8 @@
 
 .field {
   width: min(100%, 280px);
-  --mdc-filled-text-field-container-color: var(--app-surface-solid);
-  --mdc-filled-text-field-container-shape: 8px;
-  --mdc-filled-text-field-active-indicator-color: transparent;
-  --mdc-filled-text-field-focus-active-indicator-color: transparent;
-  --mdc-filled-text-field-hover-active-indicator-color: transparent;
-  --mat-select-panel-background-color: var(--app-surface-solid);
+  --mat-form-field-filled-active-indicator-height: 0;
+  --mat-form-field-filled-focus-active-indicator-height: 0;
 }
 
 .field-placeholder {
@@ -262,13 +258,19 @@
 
 :host ::ng-deep .field .mdc-text-field--filled {
   border: 1px solid var(--app-border);
+  border-radius: 8px;
   background: var(--app-surface-solid);
   box-shadow: none;
 }
 
 :host ::ng-deep .field .mdc-text-field--filled:hover,
 :host ::ng-deep .field .mdc-text-field--filled.mdc-text-field--focused {
-  border-color: rgba(148, 163, 184, 0.42);
+  border-color: var(--app-accent);
+}
+
+:host ::ng-deep .field .mdc-text-field--focused {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 2px;
 }
 
 :host ::ng-deep .field .mat-mdc-select-value,

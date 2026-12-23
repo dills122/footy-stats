@@ -1,3 +1,4 @@
+import { MatSelect } from '@angular/material/select';
 import { By } from '@angular/platform-browser';
 import { ViewportScroller } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
@@ -206,9 +207,8 @@ describe('RivalryComparison', () => {
     expect(readings[2].textContent).toContain(
       '2022/23 · Arsenal (Premier League) · Tottenham Hotspur (Premier League)'
     );
-    const select = element.querySelector<HTMLSelectElement>('app-season-readout select')!;
-    select.selectedIndex = 1;
-    select.dispatchEvent(new Event('change'));
+    const select: MatSelect = fixture.debugElement.query(By.directive(MatSelect)).componentInstance;
+    select.options.get(1)!.select();
     fixture.detectChanges();
     expect(readings[0].textContent).toContain('2021/22 · Tottenham Hotspur finished above Arsenal');
     expect(readings[0].textContent).toContain('Weighted gap -98');
@@ -220,14 +220,13 @@ describe('RivalryComparison', () => {
     expect(on).toHaveBeenCalledWith('updateAxisPointer', expect.any(Function));
     on.mock.calls[0][1]({ axesInfo: [{ axisDim: 'x', value: 0 }] });
     fixture.detectChanges();
-    expect(select.value).toBe('2020');
+    expect(select.triggerValue).toBe('2020');
     expect(readings[0].textContent).toContain(
       '2020/21 · Arsenal finished 1 place above Tottenham Hotspur'
     );
     expect(dispatchAction).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledTimes(1);
-    select.selectedIndex = 2;
-    select.dispatchEvent(new Event('change'));
+    select.options.get(2)!.select();
     fixture.detectChanges();
     expect(dispatchAction).toHaveBeenCalledWith({
       type: 'updateAxisPointer',
@@ -241,13 +240,11 @@ describe('RivalryComparison', () => {
     ['standing', 0],
     ['points', 1],
     ['tier', 2],
-  ] as const)('shares and restores only the %s season', (chart, index) => {
+  ] as const)('shares and restores only the %s season', async (chart, index) => {
     const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const element: HTMLElement = fixture.nativeElement;
-    const selectors = element.querySelectorAll<HTMLSelectElement>('app-season-readout select');
-    const select = selectors[index];
-    select.value = '2020';
-    select.dispatchEvent(new Event('change'));
+    const selectors = fixture.debugElement.queryAll(By.directive(MatSelect));
+    const select: MatSelect = selectors[index].componentInstance;
+    select.options.first.select();
     expect(navigate).toHaveBeenCalledWith(
       [],
       expect.objectContaining({
@@ -262,11 +259,12 @@ describe('RivalryComparison', () => {
     );
     const linked = TestBed.createComponent(RivalryComparison);
     linked.detectChanges();
+    await linked.whenStable();
+    linked.detectChanges();
     const linkedElement: HTMLElement = linked.nativeElement;
     const seasons = () =>
-      Array.from(
-        linkedElement.querySelectorAll<HTMLSelectElement>('app-season-readout select'),
-        (el) => el.value
+      Array.from(linkedElement.querySelectorAll('app-season-readout mat-select'), (el) =>
+        el.textContent?.trim()
       );
     expect(seasons()).toEqual(Array.from(selectors, (_, i) => (i === index ? '2020' : '2022')));
     params.next(convertToParamMap({}));
@@ -285,11 +283,11 @@ describe('RivalryComparison', () => {
     params.next(convertToParamMap({ chart, season }));
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
-    expect(Array.from(element.querySelectorAll('select'), (el) => el.value)).toEqual([
-      '2022',
-      '2022',
-      '2022',
-    ]);
+    expect(
+      Array.from(element.querySelectorAll('app-season-readout mat-select'), (el) =>
+        el.textContent?.trim()
+      )
+    ).toEqual(['2022', '2022', '2022']);
     expect(navigate).not.toHaveBeenCalled();
   });
 

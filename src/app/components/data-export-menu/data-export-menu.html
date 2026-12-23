@@ -6,7 +6,7 @@
   [disabled]="!hasExportData() && !reportContext() && !showPrint()"
 >
   <span>{{ label }}</span>
-  <mat-icon aria-hidden="true">expand_more</mat-icon>
+  <span class="app-menu-caret" aria-hidden="true"></span>
 </button>
 <mat-menu #actionsMenu="matMenu" xPosition="before" [overlapTrigger]="false">
   <ng-template matMenuContent>

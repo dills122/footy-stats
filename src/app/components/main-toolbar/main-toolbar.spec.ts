@@ -1,3 +1,5 @@
+import { MatSelect } from '@angular/material/select';
+import { By } from '@angular/platform-browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { MatButtonModule } from '@angular/material/button';
@@ -67,27 +69,31 @@ describe('MainToolbar', () => {
     expect(trigger?.getAttribute('aria-label')).toBe('Open site navigation');
   });
 
-  it('provides the three named colour themes in an accessible selector', () => {
+  it('provides the three named colour themes in an accessible selector', async () => {
     renderToolbar();
-    const element: HTMLElement = fixture.nativeElement;
-    const select = element.querySelector<HTMLSelectElement>('.theme-select');
-
-    expect(select?.getAttribute('aria-label')).toBe('Colour theme');
-    expect(Array.from(select?.options ?? []).map((option) => option.textContent?.trim())).toEqual([
+    await fixture.whenStable();
+    const select = fixture.debugElement.query(By.directive(MatSelect));
+    expect(select.nativeElement.getAttribute('aria-label')).toBe('Colour theme');
+    const picker: MatSelect = select.componentInstance;
+    picker.open();
+    fixture.detectChanges();
+    const options: NodeListOf<Element> =
+      picker.panel.nativeElement.querySelectorAll('[role="option"]');
+    expect(Array.from(options, (option: Element) => option.textContent?.trim())).toEqual([
       'Terrace',
       'Clubhouse',
       'Floodlights',
     ]);
+    expect(options[0].getAttribute('aria-selected')).toBe('true');
+    picker.close();
   });
 
   it('changes the active document theme from the selector', () => {
     renderToolbar();
-    const element: HTMLElement = fixture.nativeElement;
-    const select = element.querySelector<HTMLSelectElement>('.theme-select');
-
-    expect(select).toBeTruthy();
-    select!.value = 'clubhouse';
-    select!.dispatchEvent(new Event('change'));
+    const picker: MatSelect = fixture.debugElement.query(By.directive(MatSelect)).componentInstance;
+    picker.open();
+    fixture.detectChanges();
+    picker.panel.nativeElement.querySelectorAll('[role="option"]')[1].click();
     fixture.detectChanges();
 
     expect(document.documentElement.dataset['theme']).toBe('clubhouse');
@@ -101,9 +107,11 @@ describe('MainToolbar', () => {
       renderToolbar();
       await fixture.whenStable();
 
-      const element: HTMLElement = fixture.nativeElement;
+      const picker: MatSelect = fixture.debugElement.query(
+        By.directive(MatSelect)
+      ).componentInstance;
       expect(document.documentElement.dataset['theme']).toBe(theme);
-      expect(element.querySelector<HTMLSelectElement>('.theme-select')?.value).toBe(theme);
+      expect(picker.value).toBe(theme);
     }
   );
 });

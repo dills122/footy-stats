@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { MatSelectModule } from '@angular/material/select';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
@@ -12,7 +12,7 @@ import { archiveNavigation } from '../../navigation';
 @Component({
   selector: 'app-main-toolbar',
   imports: [
-    FormsModule,
+    MatSelectModule,
     RouterModule,
     MatToolbarModule,
     MatButtonModule,

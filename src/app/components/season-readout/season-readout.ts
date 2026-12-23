@@ -8,6 +8,7 @@ import {
   linkedSignal,
   output,
 } from '@angular/core';
+import { MatSelectModule } from '@angular/material/select';
 import { formatSeason } from '@app/utils/format-season';
 import type { ECharts } from 'echarts/core';
 
@@ -19,21 +20,23 @@ interface SeasonReading {
 
 @Component({
   selector: 'app-season-readout',
+  imports: [MatSelectModule],
   template: `
     @if (reading(); as current) {
       <div>
-        <label>
+        <span class="season-control">
           Season
-          <select
-            #season
-            [attr.aria-label]="chartName() + ' season'"
-            (change)="selectSeason(season.selectedIndex)"
+          <mat-select
+            [aria-label]="chartName() + ' season'"
+            [value]="index()"
+            panelWidth="120px"
+            (selectionChange)="selectSeason($event.value)"
           >
             @for (row of readings(); track row.season; let i = $index) {
-              <option [selected]="i === index()">{{ row.season }}</option>
+              <mat-option [value]="i">{{ row.season }}</mat-option>
             }
-          </select>
-        </label>
+          </mat-select>
+        </span>
         <button
           type="button"
           [disabled]="current.hasRows === false"
@@ -63,20 +66,33 @@ interface SeasonReading {
       justify-content: space-between;
       gap: 4px 12px;
     }
-    select,
+    .season-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    mat-select {
+      width: 94px;
+      font: inherit;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: inherit;
+      background: var(--app-surface-solid);
+      border: 1px solid var(--app-border);
+      border-radius: 8px;
+    }
+    mat-select:is(:hover, [aria-expanded='true']) {
+      border-color: var(--app-accent);
+    }
+    mat-select:focus-visible {
+      outline: 2px solid var(--app-focus-ring);
+      outline-offset: 2px;
+    }
     button {
       min-height: 44px;
       font: inherit;
       color: inherit;
       cursor: pointer;
-    }
-    select {
-      padding-inline: 8px;
-      background: var(--app-surface-solid);
-      border: 1px solid var(--app-border);
-      border-radius: 6px;
-    }
-    button {
       background: none;
       border: 0;
       text-decoration: underline;

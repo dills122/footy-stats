@@ -5,9 +5,9 @@
 .export-menu-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
   min-height: 44px;
-  padding: 0 10px 0 12px;
+  padding: 0 16px 0 12px;
   border: 1px solid var(--app-border);
   border-radius: 8px;
   background: var(--app-surface-solid);
@@ -31,13 +31,6 @@
 .export-menu-trigger:disabled {
   color: var(--app-text-subtle);
   cursor: not-allowed;
-}
-
-.export-menu-trigger mat-icon {
-  width: 18px;
-  height: 18px;
-  font-size: 18px;
-  line-height: 18px;
 }
 
 .export-menu {

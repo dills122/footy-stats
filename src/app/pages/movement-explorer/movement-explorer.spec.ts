@@ -1,3 +1,5 @@
+import { MatSelect } from '@angular/material/select';
+import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
@@ -78,13 +80,12 @@ describe('MovementExplorer chart presentation', () => {
     expect(element.querySelector('.chart-context')?.textContent).toContain(
       'Manchester City follows a separate path (Tiers 1 and 2)'
     );
-    const select = element.querySelector<HTMLSelectElement>('app-season-readout select')!;
-    expect(select.value).toBe('2025');
+    const select: MatSelect = fixture.debugElement.query(By.directive(MatSelect)).componentInstance;
+    expect(select.triggerValue).toBe('2025');
     expect(element.querySelector('app-season-readout p')?.textContent).toContain(
       'Manchester City (Tier 2)'
     );
-    select.selectedIndex = 0;
-    select.dispatchEvent(new Event('change'));
+    select.options.first.select();
     fixture.detectChanges();
     const text = element.querySelector('app-season-readout p')?.textContent;
     expect(text).toContain('2024/25 · Arsenal (Tier 1)');
@@ -124,7 +125,7 @@ describe('MovementExplorer chart presentation', () => {
     });
     const root: HTMLElement = fixture.nativeElement;
     const jump = root.querySelector<HTMLButtonElement>('app-season-readout button')!;
-    const select = root.querySelector<HTMLSelectElement>('app-season-readout select')!;
+    const select: MatSelect = fixture.debugElement.query(By.directive(MatSelect)).componentInstance;
     component.toggleFocusedTeam(2);
     fixture.detectChanges();
     const previousScroll = HTMLElement.prototype.scrollIntoView;
@@ -138,15 +139,13 @@ describe('MovementExplorer chart presentation', () => {
       );
       expect(target.textContent).toContain('1998');
       expect(target.textContent).toContain('Promoted');
-      select.value = '1999';
-      select.dispatchEvent(new Event('change'));
+      select.options.find((option) => option.viewValue === '1999')!.select();
       fixture.detectChanges();
       expect(jump.disabled).toBe(true);
       component.toggleFocusedTeam(2);
       fixture.detectChanges();
       expect(jump.disabled).toBe(false);
-      select.value = '1943';
-      select.dispatchEvent(new Event('change'));
+      select.options.find((option) => option.viewValue === '1943')!.select();
       fixture.detectChanges();
       expect(jump.disabled).toBe(true);
       expect(root.querySelector('app-season-readout p')?.textContent).toContain('Second World War');
@@ -336,9 +335,10 @@ describe('MovementExplorer chart presentation', () => {
       expect(element.querySelector('app-season-readout p')?.textContent).toContain(
         'Manchester United'
       );
-      const season = element.querySelector<HTMLSelectElement>('app-season-readout select')!;
-      season.value = '1899';
-      season.dispatchEvent(new Event('change'));
+      const season: MatSelect = fixture.debugElement.query(
+        By.directive(MatSelect)
+      ).componentInstance;
+      season.options.find((option) => option.viewValue === '1899')!.select();
       fixture.detectChanges();
       expect(element.querySelector('app-season-readout p')?.textContent).toContain('Newton Heath');
       component.clearSelectedTeams();
@@ -407,6 +407,29 @@ describe('MovementExplorer chart presentation', () => {
     });
   });
 
+  it('exposes the active club group and closes the list on Escape with focus restored', () => {
+    component.configCollapsed.set(false);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const toggle = element.querySelector<HTMLButtonElement>('.quick-pick-trigger')!;
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const buttons = element.querySelectorAll<HTMLButtonElement>('.quick-pick-tab');
+    const group = Array.from(buttons).find(
+      (button) => button.getAttribute('aria-pressed') === 'false'
+    )!;
+    group.click();
+    fixture.detectChanges();
+    expect(group.getAttribute('aria-pressed')).toBe('true');
+    group.focus();
+    group.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(element.querySelector('.quick-pick-popover')).toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it('shares explicit mode and season changes and restores history and safe defaults', () => {
     jest.useFakeTimers();
     const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -415,30 +438,30 @@ describe('MovementExplorer chart presentation', () => {
     component.setChartDetailMode('events');
     fixture.detectChanges();
     jest.advanceTimersByTime(160);
-    const season = fixture.nativeElement.querySelector('app-season-readout select');
-    season.value = '2024';
-    season.dispatchEvent(new Event('change'));
+    const season: MatSelect = fixture.debugElement.query(By.directive(MatSelect)).componentInstance;
+    season.options.find((option) => option.viewValue === '2024')!.select();
     fixture.detectChanges();
     jest.advanceTimersByTime(160);
     expect(navigate).toHaveBeenLastCalledWith(
       [],
       expect.objectContaining({
         queryParams: expect.objectContaining({ ...params, mode: 'events', season: '2024' }),
+        info: expect.any(Symbol),
         replaceUrl: false,
       })
     );
     query.next(convertToParamMap(params));
     fixture.detectChanges();
     expect(component.chartDetailMode()).toBe('path');
-    expect(season.value).toBe('2025');
+    expect(season.triggerValue).toBe('2025');
     query.next(convertToParamMap({ ...params, mode: 'events', season: '2024' }));
     fixture.detectChanges();
     expect(component.chartDetailMode()).toBe('events');
-    expect(season.value).toBe('2024');
+    expect(season.triggerValue).toBe('2024');
     query.next(convertToParamMap({ ...params, mode: 'unknown', season: '9999' }));
     fixture.detectChanges();
     expect(component.chartDetailMode()).toBe('path');
-    expect(season.value).toBe('2025');
+    expect(season.triggerValue).toBe('2025');
   });
 
   it('keeps paths visible when the focused club falls outside the selected years', () => {

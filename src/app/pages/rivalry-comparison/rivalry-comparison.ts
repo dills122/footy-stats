@@ -1,9 +1,10 @@
 import { ClubMetadataStore } from '@app/store/club-metadata.store';
-import { CommonModule, ViewportScroller } from '@angular/common';
-import { Component, computed, ElementRef, inject, linkedSignal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { Component, computed, inject, linkedSignal } from '@angular/core';
 import { ThemeService } from '@app/services/theme.service';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink, Scroll } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { injectSeasonNavigation } from '@app/components/season-readout/season-navigation';
 import { SeasonReadout } from '@app/components/season-readout/season-readout';
 import { ArchiveLoadState } from '@app/components/archive-load-state/archive-load-state';
 import { ClubPicker } from '@app/components/club-picker/club-picker';
@@ -155,7 +156,7 @@ export class RivalryComparison {
   private readonly clubMetadata = inject(ClubMetadataStore);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
-  private readonly seasonNavigation = Symbol('season');
+  private readonly seasonNavigation = injectSeasonNavigation();
   private queryParams = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
@@ -404,26 +405,6 @@ export class RivalryComparison {
       ],
     });
   });
-
-  constructor() {
-    const viewport = inject(ViewportScroller);
-    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
-      if (!(event instanceof Scroll)) return;
-      const navigation = this.router.lastSuccessfulNavigation;
-      if (
-        navigation?.id !== event.routerEvent.id ||
-        navigation.extras.info !== this.seasonNavigation
-      )
-        return;
-      // Cancel the router's smooth scroll to the top, then finish any interrupted row jump.
-      const position = viewport.getScrollPosition();
-      queueMicrotask(() => {
-        viewport.scrollToPosition(position, { behavior: 'instant' });
-        host.querySelector('[data-season]:focus')?.scrollIntoView({ block: 'center' });
-      });
-    });
-  }
 
   protected selectedSeason(chart: RivalryChart): number | null {
     const params = this.queryParams();

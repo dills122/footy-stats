@@ -99,33 +99,43 @@
   outline-offset: 2px;
 }
 
-.theme-switcher {
-  flex: 0 0 auto;
-  min-height: 36px;
+mat-select.theme-switcher {
+  flex: none;
+  width: 182px;
   border: 1px solid var(--app-header-border);
   border-radius: 8px;
-  padding: 0 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   color: var(--app-header-text);
   background: var(--app-header-control-bg);
+  font: 700 0.84rem/1.4 var(--app-font-body);
+  letter-spacing: normal;
+  --mat-select-enabled-arrow-color: var(--app-header-text);
 }
 
-.theme-switcher:hover {
+.theme-switcher:is(:hover, [aria-expanded='true']) {
   background: var(--app-header-control-hover);
 }
 
-.theme-switcher:focus-within {
+.theme-switcher:focus-visible {
   outline: 2px solid var(--app-header-active-text);
   outline-offset: 2px;
 }
 
-.theme-switcher:active {
-  background: var(--app-header-control-active);
+mat-select-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.theme-switcher-label {
+  color: var(--app-header-text-muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .theme-swatch {
+  display: inline-block;
+  flex: none;
   width: 10px;
   height: 10px;
   border: 1px solid var(--app-header-text-muted);
@@ -133,30 +143,21 @@
   background: var(--app-theme-swatch);
 }
 
-.theme-switcher-label {
-  color: var(--app-header-text-muted);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+.theme-swatch[data-swatch] {
+  width: 16px;
+  height: 16px;
+  margin-inline-end: 6px;
+  vertical-align: -2px;
+  border-color: var(--app-border);
+  background: linear-gradient(135deg, #17362b 50%, #d5a63a 50%);
 }
 
-.theme-select {
-  max-width: 106px;
-  border: 0;
-  outline: 0;
-  padding: 0;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: 750;
-  cursor: pointer;
+.theme-swatch[data-swatch='clubhouse'] {
+  background: linear-gradient(135deg, #521920 50%, #c78b43 50%);
 }
 
-.theme-select:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+.theme-swatch[data-swatch='floodlights'] {
+  background: linear-gradient(135deg, #07130f 50%, #84d575 50%);
 }
 
 .mobile-menu-trigger {
@@ -229,18 +230,13 @@
     height: 36px;
   }
 
-  .theme-switcher {
-    min-height: 34px;
-    padding-inline: 7px;
+  mat-select.theme-switcher {
+    width: 136px;
+    font-size: 0.81rem;
   }
 
   .theme-switcher-label {
     display: none;
-  }
-
-  .theme-select {
-    max-width: 96px;
-    font-size: 0.78rem;
   }
 }
 
@@ -253,7 +249,11 @@
     max-width: 34vw;
   }
 
-  .theme-select {
-    max-width: 86px;
+  mat-select.theme-switcher {
+    width: 114px;
+  }
+
+  mat-select-trigger .theme-swatch {
+    display: none;
   }
 }
