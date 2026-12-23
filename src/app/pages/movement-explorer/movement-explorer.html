@@ -172,6 +172,7 @@
             }
             <button
               type="button"
+              #removeButton
               (click)="removeTeam(team.id)"
               [attr.aria-label]="'Remove ' + team.name"
             >
@@ -238,11 +239,14 @@
       </div>
     </section>
   </div>
+  } @if (clubsOutsideRange().length) {
+  <div class="no-records app-panel" role="status">
+    No records in this range for {{ clubsOutsideRange().join(', ') }}.
+    <button type="button" class="clear-btn" (click)="setPreset('all')">Show all years</button>
+  </div>
   } @if (!selectedTeamIds().length) {
   <div class="empty app-panel">Select at least one club to render the graph.</div>
-  } @else if (!teamSeries().length) {
-  <div class="empty app-panel">No data in the selected season window for the chosen clubs.</div>
-  } @else {
+  } @else if (teamSeries().length) {
   <div class="chart-wrap app-panel">
     <div class="chart-header">
       <section class="chart-context" aria-label="Current chart filters">
@@ -276,6 +280,25 @@
       </div>
     </div>
 
+    @if (isCompactViewport()) {
+    <div class="chart-context-clubs" role="group" aria-label="Club paths">
+      @for (series of teamSeries(); track series.teamId) {
+      <span class="path-key">
+        <svg width="34" height="10" aria-hidden="true">
+          <line
+            x2="34"
+            y1="5"
+            y2="5"
+            stroke-width="3"
+            [attr.stroke]="series.color"
+            [attr.stroke-dasharray]="series.dash.length ? series.dash.join(' ') : null"
+          />
+        </svg>
+        {{ series.teamName }}
+      </span>
+      }
+    </div>
+    }
     <div
       echarts
       class="movement-chart"
@@ -289,6 +312,8 @@
     <app-season-readout
       #movement
       chartName="Movement"
+      [selectedSeason]="selectedSeason()"
+      (seasonChange)="selectSeason($event)"
       [readings]="readings()"
       [rows]="seasonData"
       (openRows)="seasonDataOpen.set(true); seasonData.open = true"
@@ -306,6 +331,7 @@
         <button
           type="button"
           class="chart-focus-button"
+          [disabled]="!visibleTeamIds().has(team.id)"
           [attr.aria-pressed]="focusedTeamId() === team.id"
           [attr.aria-label]="'Focus ' + team.name"
           (click)="toggleFocusedTeam(team.id)"
@@ -346,13 +372,17 @@
         </thead>
         <tbody>
           @for (point of series.points; track $index) {
-          <tr [attr.data-season]="point.season" tabindex="-1">
+          <tr
+            [attr.data-season]="focusedTeamId() === null || focusedTeamId() === series.teamId ? point.season : null"
+            tabindex="-1"
+          >
             <th scope="row">{{ point.season }}</th>
-            <td>{{ point.competition }}</td>
             <td>
-              @if (point.wasPromoted) { Promoted } @if (point.wasRelegated) { Relegated } @if
-              (!point.wasPromoted && !point.wasRelegated) { — }
+              <strong class="jump-club">{{ series.teamName }}</strong>
+              @if (point.teamName !== series.teamName) { {{ point.teamName }} · } {{
+              point.competition }}
             </td>
+            <td>{{ outcomeLabel(point) ?? '—' }}</td>
           </tr>
           }
         </tbody>

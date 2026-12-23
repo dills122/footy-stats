@@ -63,7 +63,7 @@ export class TeamDeepStats {
   club = computed(() => this.clubMetadataStore.getClubById(this.clubId()));
   entries = computed(() =>
     this.leagueStore
-      .getEntriesByClubId(this.clubId())
+      .getEntriesByClubId(this.club()?.clubKey ?? this.clubId())
       .slice()
       .sort((a, b) => b.season - a.season || this.tierRank(a.tier) - this.tierRank(b.tier))
   );
@@ -76,7 +76,8 @@ export class TeamDeepStats {
   );
   exportSummary = computed<ExportSummary>(() => ({
     page: 'Club Deep Stats',
-    clubId: this.clubId(),
+    clubId: this.club()?.clubKey ?? this.clubId(),
+    sourceClubId: this.club()?.clubId ?? this.clubId(),
     clubName: this.club()?.canonicalName ?? '',
     ...this.deepStats().totals,
   }));
@@ -87,6 +88,7 @@ export class TeamDeepStats {
       tierLabel: row.tierLabel,
       teamName: row.teamName,
       clubId: row.clubId,
+      sourceClubId: this.club()?.clubId ?? row.clubId,
       position: row.position,
       played: row.played,
       won: row.won,
@@ -98,6 +100,7 @@ export class TeamDeepStats {
       points: row.points,
       pointsPerGame: row.pointsPerGame,
       movementLabel: row.movementLabel,
+      outcomeStatus: row.outcomeStatus,
     }))
   );
   exportFilename = computed(() => `footy-stats-club-deep-stats-${this.clubId() || 'unknown'}`);

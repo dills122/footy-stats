@@ -87,7 +87,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git fetch origin "${branch}:refs/remotes/origin/${branch}" || true
           git switch -C "${branch}"
-          git add src/assets/seasons.json src/assets/club-metadata.json
+          git add src/assets/seasons.json src/assets/club-metadata.json src/app/store/services/shipped-data.json
           git commit -m "chore: update footy data to ${DATA_VERSION}"
           git remote set-url origin "https://x-access-token:${DATA_UPDATE_PR_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push --force-with-lease origin "${branch}"

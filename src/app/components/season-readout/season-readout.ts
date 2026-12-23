@@ -14,6 +14,7 @@ import type { ECharts } from 'echarts/core';
 interface SeasonReading {
   season: number;
   detail: string;
+  hasRows?: boolean;
 }
 
 @Component({
@@ -33,7 +34,13 @@ interface SeasonReading {
             }
           </select>
         </label>
-        <button type="button" (click)="viewRows(current.season)">View season data</button>
+        <button
+          type="button"
+          [disabled]="current.hasRows === false"
+          (click)="viewRows(current.season)"
+        >
+          View season data
+        </button>
       </div>
       <p aria-live="polite" aria-atomic="true">
         {{ formatSeason(current.season) }} · {{ current.detail }}
@@ -75,6 +82,11 @@ interface SeasonReading {
       text-decoration: underline;
       text-underline-offset: 3px;
     }
+    button:disabled {
+      cursor: default;
+      text-decoration: none;
+      opacity: 0.65;
+    }
     p {
       margin: 6px 0;
       overflow-wrap: anywhere;
@@ -85,10 +97,17 @@ export class SeasonReadout {
   readonly chartName = input.required<string>();
   readonly readings = input.required<readonly SeasonReading[]>();
   readonly rows = input.required<HTMLElement>();
+  readonly selectedSeason = input<number | null>(null);
+  readonly seasonChange = output<number>();
   readonly openRows = output<void>();
   private readonly injector = inject(Injector);
   protected readonly formatSeason = formatSeason;
-  protected readonly index = linkedSignal(() => this.readings().length - 1);
+  protected readonly index = linkedSignal(() => {
+    const rows = this.readings();
+    const selected = this.selectedSeason();
+    const index = rows.findIndex((row) => row.season === selected);
+    return index < 0 ? rows.length - 1 : index;
+  });
   protected readonly reading = computed(() => this.readings()[this.index()]);
 
   protected viewRows(season: number) {
@@ -108,6 +127,7 @@ export class SeasonReadout {
 
   protected selectSeason(index: number) {
     this.index.set(index);
+    this.seasonChange.emit(this.readings()[index].season);
     this.chart?.dispatchAction({ type: 'updateAxisPointer', seriesIndex: 0, dataIndex: index });
   }
 

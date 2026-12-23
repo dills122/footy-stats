@@ -1,12 +1,18 @@
+import { ClubMetadataStore } from '@app/store/club-metadata.store';
 import { CommonModule } from '@angular/common';
 import {
+  afterNextRender,
   Component,
   computed,
   effect,
   ElementRef,
   HostListener,
   inject,
+  Injector,
   signal,
+  linkedSignal,
+  untracked,
+  viewChild,
   viewChildren,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -24,7 +30,7 @@ import type { EChartsCoreOption } from 'echarts/core';
 import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { SeasonReadout } from '@app/components/season-readout/season-readout';
 import { ArchiveLoadState } from '@app/components/archive-load-state/archive-load-state';
 import { DataExportMenu } from '@app/components/data-export-menu/data-export-menu';
@@ -32,23 +38,34 @@ import { AppTheme, ThemeService } from '@app/services/theme.service';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
 import { competitionLevel } from '@app/utils/competition-level';
-import { buildClubIdentityTeamIndex } from '@app/utils/club-aliases';
+import { buildClubSelections } from '@app/utils/club-selections';
 import { normalizeClubSearch } from '@app/utils/club-search';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
-import { getWartimeSuspensionRanges } from '@app/utils/wartime-suspensions';
+import {
+  getWartimeSuspensionLabelForSpan,
+  getWartimeSuspensionRanges,
+} from '@app/utils/wartime-suspensions';
+import { isRelegated, outcomeLabel } from '@app/utils/season-outcome';
 
 interface TeamSeriesPoint {
+  teamId: number;
+  clubId: string | null;
+  teamName: string;
   season: number;
   tier: number;
   competition: string;
   wasPromoted: boolean;
   wasRelegated: boolean;
+  wasReprieved: boolean;
+  wasReElected: boolean;
+  outcomeStatus?: string | null;
 }
 
 interface TeamSeries {
   teamId: number;
   teamName: string;
   color: string;
+  dash: number[];
   points: TeamSeriesPoint[];
 }
 
@@ -74,6 +91,19 @@ interface MovementChartSetup {
 }
 
 type ChartDetailMode = 'path' | 'events';
+
+const PATH_DASHES = [
+  [],
+  [8, 4],
+  [2, 3],
+  [8, 3, 2, 3],
+  [4, 3],
+  [12, 4],
+  [6, 3, 2, 3, 2, 3],
+  [2, 5],
+  [12, 3, 4, 3],
+  [4, 5],
+];
 
 const TEAM_COLOR_POOLS: Record<AppTheme, string[]> = {
   terrace: [
@@ -400,6 +430,7 @@ echarts.use([
 })
 export class MovementExplorer {
   private store = inject(LeagueStore);
+  private readonly clubMetadata = inject(ClubMetadataStore);
   protected readonly loadStatus = inject(DataLoaderService).loadStatus;
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -437,23 +468,31 @@ export class MovementExplorer {
   activeChartSetupId = signal<string>(DEFAULT_CHART_SETUP_ID);
   private readonly focusedName = signal<string | null>(null);
   readonly focusedTeamId = computed(
-    () => this.selectedTeams().find((team) => team.name === this.focusedName())?.id ?? null
+    () =>
+      this.selectedTeams().find(
+        (team) => team.name === this.focusedName() && this.visibleTeamIds().has(team.id)
+      )?.id ?? null
   );
   protected readonly seasonDataOpen = signal(false);
+  protected readonly outcomeLabel = outcomeLabel;
   isCompactViewport = signal<boolean>(this.readIsCompactViewport());
-  private applyingUrlState = false;
+  protected readonly selectedSeason = linkedSignal(() => this.selectedRange().at(-1) ?? null);
+  private lastRouteQuery?: ParamMap;
+  private pushHistory = false;
   private lastSyncedQueryState = '';
   private hasAppliedInitialUrlState = signal<boolean>(false);
   private queryParamMapSignal = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
 
-  teams = computed(() =>
-    this.store
-      .getTeams()
-      .slice()
-      .sort((a, b) => a.name.localeCompare(b.name))
+  private readonly clubIndex = computed(() =>
+    buildClubSelections(
+      this.store.getTeams(),
+      this.entries(),
+      this.clubMetadata.getAllClubMetadata()
+    )
   );
+  teams = computed(() => this.clubIndex().options);
   seasons = computed(() =>
     this.store
       .getSeasons()
@@ -473,7 +512,7 @@ export class MovementExplorer {
     const selectedIds = new Set(this.selectedTeamIds());
     const term = normalizeClubSearch(this.clubSearchTerm());
     return this.teams()
-      .filter((team) => !selectedIds.has(team.id))
+      .filter((team) => !selectedIds.has(this.clubIndex().byId.get(team.id)!))
       .filter((team) => !term || team.name.toLowerCase().includes(term))
       .slice(0, 14);
   });
@@ -490,7 +529,7 @@ export class MovementExplorer {
           const team = teams.find((candidate) => candidate.name === teamName);
           return team ? [{ id: team.id, name: team.name }] : [];
         })
-        .filter((team) => !selectedIds.has(team.id)),
+        .filter((team) => !selectedIds.has(this.clubIndex().byId.get(team.id)!)),
     }));
   });
 
@@ -609,46 +648,50 @@ export class MovementExplorer {
       return [];
     }
 
-    const teamIdToSelectedId = buildClubIdentityTeamIndex(selected, this.teams());
-    const dataByTeam = new Map<number, TeamSeriesPoint[]>();
-    this.entries().forEach((entry) => {
-      const selectedTeamId = teamIdToSelectedId.get(entry.teamId);
-      if (selectedTeamId === undefined) {
-        return;
-      }
-      if (!range.has(entry.season)) {
-        return;
-      }
-
-      if (!dataByTeam.has(selectedTeamId)) {
-        dataByTeam.set(selectedTeamId, []);
-      }
-
-      dataByTeam.get(selectedTeamId)!.push({
-        season: entry.season,
-        tier: competitionLevel(entry.season, entry.tier),
-        competition: this.store.getCompetitionName(entry.season, entry.tier),
-        wasPromoted: entry.wasPromoted,
-        wasRelegated: entry.wasRelegated,
-      });
-    });
-
+    const { optionById, entriesFor } = this.clubIndex();
     return selected
       .map((teamId, idx) => {
-        const team = this.store.getTeamById(teamId);
-        const points = (dataByTeam.get(teamId) ?? []).slice().sort((a, b) => a.season - b.season);
+        const team = optionById.get(teamId);
+        const points = entriesFor(teamId)
+          .filter((entry) => range.has(entry.season))
+          .map(
+            (entry): TeamSeriesPoint => ({
+              teamId: entry.teamId,
+              clubId: entry.clubId,
+              teamName: this.store.getTeamNameById(entry.teamId),
+              season: entry.season,
+              tier: competitionLevel(entry.season, entry.tier),
+              competition: this.store.getCompetitionName(entry.season, entry.tier),
+              wasPromoted: entry.wasPromoted,
+              wasRelegated: entry.wasRelegated,
+              wasReprieved: entry.wasReprieved,
+              wasReElected: entry.wasReElected,
+              outcomeStatus: entry.outcomeStatus,
+            })
+          )
+          .sort((a, b) => a.season - b.season);
         if (!team || !points.length) {
           return null;
         }
         return {
           teamId,
-          teamName: team.name,
+          teamName: team.id < 0 ? team.name : points.at(-1)!.teamName,
+          dash: PATH_DASHES[idx],
           color: teamColorPool[idx % teamColorPool.length],
           points,
         };
       })
       .filter((series): series is TeamSeries => series !== null);
   });
+  protected readonly visibleTeamIds = computed(
+    () => new Set(this.teamSeries().map((series) => series.teamId))
+  );
+  protected readonly clubsOutsideRange = computed(() =>
+    this.selectedTeams()
+      .filter((team) => !this.visibleTeamIds().has(team.id))
+      .map((team) => team.name)
+  );
+
   exportSummary = computed<ExportSummary>(() => ({
     page: 'Movement Explorer',
     chart: this.chartContextTitle(),
@@ -660,13 +703,20 @@ export class MovementExplorer {
   exportRows = computed<ExportRow[]>(() =>
     this.teamSeries().flatMap((series) =>
       series.points.map((point) => ({
-        teamId: series.teamId,
-        teamName: series.teamName,
+        teamId: point.teamId,
+        clubId: point.clubId,
+        sourceClubId: point.clubId
+          ? (this.clubMetadata.getClubById(point.clubId)?.clubId ?? point.clubId)
+          : null,
+        teamName: point.teamName,
         season: point.season,
         tier: point.tier,
         tierLabel: point.competition,
         wasPromoted: point.wasPromoted,
         wasRelegated: point.wasRelegated,
+        wasReprieved: point.wasReprieved,
+        wasReElected: point.wasReElected,
+        outcomeStatus: point.outcomeStatus,
       }))
     )
   );
@@ -704,25 +754,32 @@ export class MovementExplorer {
   });
 
   protected readonly readings = computed(() => {
+    const focused = this.focusedTeamId();
     const series = this.teamSeries().map((team) => ({
+      id: team.teamId,
       name: team.teamName,
       points: new Map(team.points.map((point) => [point.season, point])),
     }));
-    return this.selectedRange().map((season) => ({
-      season,
-      detail: series
-        .map(({ name, points }) => {
-          const point = points.get(season);
-          if (!point) return name + ' (no record)';
-          const movement = point.wasPromoted
-            ? ', promoted'
-            : point.wasRelegated
-              ? ', relegated'
-              : '';
-          return `${name} (Tier ${point.tier}${movement}) — ${point.competition}`;
-        })
-        .join(' · '),
-    }));
+    return this.selectedRange().map((season) => {
+      const hasRows = series.some(
+        ({ id, points }) => (focused === null || id === focused) && points.has(season)
+      );
+      const suspension =
+        !series.some(({ points }) => points.has(season)) &&
+        getWartimeSuspensionLabelForSpan(season, season);
+      const detail = suspension
+        ? `League suspended during the ${suspension}.`
+        : series
+            .map(({ name, points }) => {
+              const point = points.get(season);
+              if (!point) return name + ' (no record)';
+              const label = outcomeLabel(point);
+              const movement = label ? ', ' + label.toLowerCase() : '';
+              return `${point.teamName} (Tier ${point.tier}${movement}) — ${point.competition}`;
+            })
+            .join(' · ');
+      return { season, detail, hasRows };
+    });
   });
 
   chartOptions = computed<EChartsCoreOption>(() => {
@@ -800,14 +857,12 @@ export class MovementExplorer {
           itemStyle: { color: '#16a34a', borderColor: '#0f172a', borderWidth: 1 },
         }));
 
-      const relegatedMarkers = team.points
-        .filter((point) => point.wasRelegated)
-        .map((point) => ({
-          coord: [String(point.season), point.tier],
-          symbol: 'diamond',
-          symbolSize: 9,
-          itemStyle: { color: '#dc2626', borderColor: '#0f172a', borderWidth: 1 },
-        }));
+      const relegatedMarkers = team.points.filter(isRelegated).map((point) => ({
+        coord: [String(point.season), point.tier],
+        symbol: 'diamond',
+        symbolSize: 9,
+        itemStyle: { color: '#dc2626', borderColor: '#0f172a', borderWidth: 1 },
+      }));
 
       return {
         name: team.teamName,
@@ -818,6 +873,7 @@ export class MovementExplorer {
         symbol: 'circle',
         symbolSize: 5,
         lineStyle: {
+          type: isCompactViewport && team.dash.length ? team.dash : 'solid',
           width: isFocused ? 2.8 : pathWidth,
           color: team.color,
           opacity: seriesOpacity,
@@ -986,24 +1042,25 @@ export class MovementExplorer {
       const seasons = this.seasons();
       const teams = this.teams();
       const query = this.queryParamMapSignal();
-      if (!seasons.length || !teams.length || this.hasAppliedInitialUrlState()) {
-        return;
-      }
+      if (!seasons.length || !teams.length || query === this.lastRouteQuery) return;
+      this.lastRouteQuery = query;
+      const keys = ['teams', 'start', 'end', 'preset', 'collapsed', 'setup', 'mode', 'season'];
+      const state = JSON.stringify(Object.fromEntries(keys.map((key) => [key, query.get(key)])));
+      if (state === this.lastSyncedQueryState) return;
 
-      this.applyStateFromQuery(
-        query.get('teams'),
-        query.get('start'),
-        query.get('end'),
-        query.get('preset'),
-        query.get('collapsed'),
-        query.get('setup'),
-        ['teams', 'start', 'end', 'preset', 'collapsed', 'setup'].some((param) => query.has(param))
-      );
+      this.lastSyncedQueryState = state;
+      untracked(() => {
+        this.applyStateFromQuery(query);
+        this.chartDetailMode.set(query.get('mode') === 'events' ? 'events' : 'path');
+        const season = Number(query.get('season'));
+        const range = this.selectedRange();
+        this.selectedSeason.set(range.includes(season) ? season : (range.at(-1) ?? null));
+      });
       this.hasAppliedInitialUrlState.set(true);
     });
 
     effect((onCleanup) => {
-      if (!this.hasAppliedInitialUrlState() || this.applyingUrlState) {
+      if (!this.hasAppliedInitialUrlState()) {
         return;
       }
 
@@ -1021,22 +1078,28 @@ export class MovementExplorer {
         preset: preset || null,
         collapsed: collapsed ? '1' : null,
         setup: setup || null,
+        mode: this.chartDetailMode() === 'events' ? 'events' : null,
+        season: this.selectedSeason() === end ? null : String(this.selectedSeason()),
       };
 
       const nextQueryState = JSON.stringify(nextQuery);
+      const push = this.pushHistory;
+      this.pushHistory = false;
       if (nextQueryState === this.lastSyncedQueryState) {
         return;
       }
 
-      const timeoutId = window.setTimeout(() => {
+      const navigate = () => {
         this.lastSyncedQueryState = nextQueryState;
         void this.router.navigate([], {
           relativeTo: this.route,
           queryParams: nextQuery,
           queryParamsHandling: 'merge',
-          replaceUrl: true,
+          replaceUrl: !push,
         });
-      }, 140);
+      };
+      if (push) return navigate();
+      const timeoutId = window.setTimeout(navigate, 140);
 
       onCleanup(() => window.clearTimeout(timeoutId));
     });
@@ -1044,12 +1107,15 @@ export class MovementExplorer {
 
   setSelectedTeamIds(ids: number[]) {
     this.legacyLink.set(false);
-    this.requestedNames.set(ids.map((id) => this.store.getTeamNameById(id)));
+    this.setRequestedNames(ids.map((id) => this.clubIndex().optionById.get(id)!.name));
   }
 
   addTeam(teamId: number) {
     const selected = this.selectedTeamIds();
-    if (selected.includes(teamId) || selected.length >= this.maxSelectedTeams) {
+    if (
+      selected.includes(this.clubIndex().byId.get(teamId)!) ||
+      selected.length >= this.maxSelectedTeams
+    ) {
       return;
     }
     this.setSelectedTeamIds([...selected, teamId]);
@@ -1061,18 +1127,36 @@ export class MovementExplorer {
     this.addTeam(teamId);
   }
 
+  private readonly injector = inject(Injector);
+  private readonly removeButtons = viewChildren<ElementRef<HTMLButtonElement>>('removeButton');
+  private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('clubSearch');
+
+  private restorePickerFocus(index = -1) {
+    afterNextRender(
+      () => {
+        const buttons = this.removeButtons();
+        const adjacent = buttons[Math.min(index, buttons.length - 1)];
+        (adjacent ?? this.searchField())?.nativeElement.focus();
+      },
+      { injector: this.injector }
+    );
+  }
+
   removeTeam(teamId: number) {
+    const index = this.selectedTeams().findIndex((team) => team.id === teamId);
     if (this.focusedTeamId() === teamId) {
       this.focusedName.set(null);
     }
     this.setSelectedTeamIds(this.selectedTeamIds().filter((id) => id !== teamId));
     this.activeChartSetupId.set('');
+    this.restorePickerFocus(index);
   }
 
   clearSelectedTeams() {
     this.setSelectedTeamIds([]);
     this.focusedName.set(null);
     this.activeChartSetupId.set('');
+    this.restorePickerFocus();
   }
 
   primaryClubId(team: { clubIds?: string[] }): string | null {
@@ -1130,12 +1214,21 @@ export class MovementExplorer {
   }
 
   setChartDetailMode(mode: ChartDetailMode) {
+    if (mode === this.chartDetailMode()) return;
+    this.pushHistory = true;
     this.chartDetailMode.set(mode);
   }
 
+  protected selectSeason(season: number) {
+    if (season === this.selectedSeason()) return;
+    this.pushHistory = true;
+    this.selectedSeason.set(season);
+  }
+
   toggleFocusedTeam(teamId: number) {
+    if (!this.visibleTeamIds().has(teamId)) return;
     this.focusedName.set(
-      this.focusedTeamId() === teamId ? null : this.store.getTeamNameById(teamId)
+      this.focusedTeamId() === teamId ? null : this.clubIndex().optionById.get(teamId)!.name
     );
   }
 
@@ -1236,82 +1329,76 @@ export class MovementExplorer {
     return typeof window !== 'undefined' && window.matchMedia('(max-width: 560px)').matches;
   }
 
-  private applyStateFromQuery(
-    teamsRaw: string | null,
-    startRaw: string | null,
-    endRaw: string | null,
-    presetRaw: string | null,
-    collapsedRaw: string | null,
-    setupRaw: string | null,
-    hasQueryState: boolean
-  ) {
-    this.applyingUrlState = true;
-    try {
-      const min = this.minSeason();
-      const max = this.maxSeason();
-      const parsedStart = Number.parseInt(startRaw ?? '', 10);
-      const parsedEnd = Number.parseInt(endRaw ?? '', 10);
+  private applyStateFromQuery(query: ParamMap) {
+    const teamsRaw = query.get('teams');
+    const startRaw = query.get('start');
+    const endRaw = query.get('end');
+    const presetRaw = query.get('preset');
+    const collapsedRaw = query.get('collapsed');
+    const setupRaw = query.get('setup');
+    const hasQueryState = ['teams', 'start', 'end', 'preset', 'collapsed', 'setup'].some((key) =>
+      query.has(key)
+    );
+    const min = this.minSeason();
+    const max = this.maxSeason();
+    const parsedStart = Number.parseInt(startRaw ?? '', 10);
+    const parsedEnd = Number.parseInt(endRaw ?? '', 10);
 
-      if (!hasQueryState) {
-        const defaultSetup =
-          MOVEMENT_CHART_SETUPS.find((setup) => setup.id === DEFAULT_CHART_SETUP_ID) ??
-          MOVEMENT_CHART_SETUPS[0];
-        const defaultStart = Math.max(min, Math.min(defaultSetup.startSeason ?? min, max));
-        const defaultEnd = Math.max(defaultStart, Math.min(defaultSetup.endSeason ?? max, max));
+    if (!hasQueryState) {
+      const defaultSetup =
+        MOVEMENT_CHART_SETUPS.find((setup) => setup.id === DEFAULT_CHART_SETUP_ID) ??
+        MOVEMENT_CHART_SETUPS[0];
+      const defaultStart = Math.max(min, Math.min(defaultSetup.startSeason ?? min, max));
+      const defaultEnd = Math.max(defaultStart, Math.min(defaultSetup.endSeason ?? max, max));
 
-        this.setSelectedTeamIds(
-          this.getTeamIdsForNames(defaultSetup.teamNames).slice(0, this.maxSelectedTeams)
-        );
-        this.selectedStartSeason.set(defaultStart);
-        this.selectedEndSeason.set(defaultEnd);
-        this.activePreset.set('');
-        this.activeClubQuickPick.set('big-six');
-        this.activeChartSetupId.set(DEFAULT_CHART_SETUP_ID);
-        this.configCollapsed.set(true);
-        return;
-      }
-
-      // Older shared links used numeric IDs. Resolve them against the active archive once.
-      const tokens = (teamsRaw ?? '')
-        .split(',')
-        .map((token) => token.trim())
-        .filter(Boolean);
-      this.legacyLink.set(tokens.some((token) => /^\d+$/.test(token)));
-      const names = tokens.map((token) =>
-        /^\d+$/.test(token) ? (this.store.getTeamById(Number(token))?.name ?? token) : token
+      this.setSelectedTeamIds(
+        this.getTeamIdsForNames(defaultSetup.teamNames).slice(0, this.maxSelectedTeams)
       );
-      this.requestedNames.set([...new Set(names)].slice(0, this.maxSelectedTeams));
-
-      if (Number.isFinite(parsedStart)) {
-        this.selectedStartSeason.set(Math.max(min, Math.min(parsedStart, max)));
-      }
-      if (Number.isFinite(parsedEnd)) {
-        this.selectedEndSeason.set(Math.max(min, Math.min(parsedEnd, max)));
-      }
-
-      const currentStart = this.selectedStartSeason() ?? min;
-      const currentEnd = this.selectedEndSeason() ?? max;
-      if (currentStart > currentEnd) {
-        this.selectedStartSeason.set(currentEnd);
-      }
-
-      if (presetRaw && this.availablePresets.some((preset) => preset.id === presetRaw)) {
-        this.activePreset.set(presetRaw);
-      }
-      this.activeChartSetupId.set(
-        setupRaw && MOVEMENT_CHART_SETUPS.some((setup) => setup.id === setupRaw) ? setupRaw : ''
-      );
-      this.configCollapsed.set(collapsedRaw === '1');
-    } finally {
-      this.applyingUrlState = false;
+      this.selectedStartSeason.set(defaultStart);
+      this.selectedEndSeason.set(defaultEnd);
+      this.activePreset.set('');
+      this.activeClubQuickPick.set('big-six');
+      this.activeChartSetupId.set(DEFAULT_CHART_SETUP_ID);
+      this.configCollapsed.set(true);
+      return;
     }
+
+    // Older shared links used numeric IDs. Resolve them against the active archive once.
+    const tokens = (teamsRaw ?? '')
+      .split(',')
+      .map((token) => token.trim())
+      .filter(Boolean);
+    this.legacyLink.set(tokens.some((token) => /^\d+$/.test(token)));
+    const names = tokens.map((token) =>
+      /^\d+$/.test(token) ? (this.store.getTeamById(Number(token))?.name ?? token) : token
+    );
+    this.setRequestedNames(names);
+
+    const end = Number.isFinite(parsedEnd) ? Math.max(min, Math.min(parsedEnd, max)) : max;
+    const start = Number.isFinite(parsedStart) ? parsedStart : max - 19;
+    this.selectedStartSeason.set(Math.max(min, Math.min(start, end)));
+    this.selectedEndSeason.set(end);
+    this.activePreset.set(
+      presetRaw && this.availablePresets.some((preset) => preset.id === presetRaw) ? presetRaw : ''
+    );
+    this.activeChartSetupId.set(
+      setupRaw && MOVEMENT_CHART_SETUPS.some((setup) => setup.id === setupRaw) ? setupRaw : ''
+    );
+    this.configCollapsed.set(collapsedRaw === '1');
+  }
+
+  private setRequestedNames(names: string[]) {
+    const { byName } = this.clubIndex();
+    const canonical = names.map((name) => {
+      const id = byName.get(name);
+      return id === undefined ? name : this.clubIndex().optionById.get(id)!.name;
+    });
+    this.requestedNames.set([...new Set(canonical)].slice(0, this.maxSelectedTeams));
   }
 
   private getTeamIdsForNames(teamNames: readonly string[]): number[] {
-    const teamByName = new Map(this.teams().map((team) => [team.name, team.id]));
-
-    return teamNames
-      .map((teamName) => teamByName.get(teamName))
-      .filter((teamId): teamId is number => teamId !== undefined);
+    const { byName } = this.clubIndex();
+    const ids = teamNames.map((name) => byName.get(name)).filter((id) => id !== undefined);
+    return [...new Set(ids)];
   }
 }

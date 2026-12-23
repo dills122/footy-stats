@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { computed, Injectable, inject, signal } from '@angular/core';
 import { environment } from '@env/environment';
 import { lastValueFrom } from 'rxjs';
@@ -15,11 +15,33 @@ import type {
   SeasonsDocument,
 } from './data-bundle.models';
 import { DataLoaderService } from './hydrate-store-json';
+import { compareReleaseTags, isNewerRelease, type Release } from './data-release';
 
 type UpdateCheckStatus = 'idle' | 'checking' | 'available' | 'up-to-date' | 'error';
 type UpdateInstallStatus = 'idle' | 'downloading' | 'verifying' | 'installed' | 'error';
 
 export const DISMISSED_DATA_RELEASE_KEY = 'footy-stats-dismissed-data-release';
+export const UPDATE_CHECK_KEY = 'footy-stats-release-check';
+const CHECK_INTERVAL = 60 * 60 * 1000;
+
+type CheckCache =
+  | { until: number; limited: true }
+  | { until: number; limited: false; activeVersion: string; release: Release | null };
+
+function rateLimitReset(error: unknown): number | null {
+  if (!(error instanceof HttpErrorResponse)) return null;
+  const headers = error.headers;
+  if (
+    error.status !== 429 &&
+    !(error.status === 403 && headers.get('X-RateLimit-Remaining') === '0')
+  ) {
+    return null;
+  }
+  const reset = Number(headers.get('X-RateLimit-Reset')) * 1000;
+  const retryAfter = Number(headers.get('Retry-After')) * 1000;
+  if (reset > Date.now()) return reset;
+  return Date.now() + (retryAfter > 0 ? retryAfter : CHECK_INTERVAL);
+}
 
 @Injectable({ providedIn: 'root' })
 export class DataUpdateService {
@@ -28,47 +50,126 @@ export class DataUpdateService {
   private document = inject(DOCUMENT);
   private checkState = signal<UpdateCheckStatus>('idle');
   private installState = signal<UpdateInstallStatus>('idle');
-  private latest = signal<DataBundleManifest | null>(null);
+  private latest = signal<DataBundleManifest | Release | null>(null);
+  private cachedCheck = this.readCheck();
   private message = signal('');
   private dismissedVersion = signal(this.readDismissedVersion());
 
   readonly checkStatus = this.checkState.asReadonly();
   readonly installStatus = this.installState.asReadonly();
-  readonly latestManifest = this.latest.asReadonly();
+  readonly latestRelease = this.latest.asReadonly();
+  readonly latestManifest = computed(() => {
+    const release = this.latest();
+    return release && 'assets' in release ? release : null;
+  });
   readonly statusMessage = this.message.asReadonly();
   readonly activeDataInfo = this.dataLoader.activeDataInfo;
   readonly hasLocalOverride = computed(() => this.activeDataInfo()?.source === 'local-override');
-  readonly updateAvailable = computed(
-    () =>
+  readonly updateAvailable = computed(() => {
+    const active = this.activeDataInfo();
+    const manifest = this.latest();
+    return (
       this.checkState() === 'available' &&
-      Boolean(this.latest()) &&
-      this.dismissedVersion() !== this.latest()?.version
-  );
+      !!manifest &&
+      !!active &&
+      this.dismissedVersion() !== manifest.version &&
+      isNewerRelease(manifest, active)
+    );
+  });
 
-  async checkForUpdates(): Promise<void> {
-    if (!environment.dataUpdates.githubLatestReleaseApiUrl) {
+  async checkForUpdates(refresh = false): Promise<void> {
+    if (this.checkState() === 'checking') return;
+    const active = this.activeDataInfo();
+    if (!environment.dataUpdates.githubLatestReleaseApiUrl || !active) {
       this.checkState.set('up-to-date');
       return;
     }
 
-    this.checkState.set('checking');
     this.message.set('');
+    const cached = this.cachedCheck;
+    if (cached && cached.until > Date.now()) {
+      if (cached.limited) {
+        this.showRateLimit(cached.until);
+        return;
+      }
+      if (!refresh && cached.activeVersion === active.version) {
+        const release = cached.release;
+        if (!this.latestManifest()) this.latest.set(release);
+        this.checkState.set(
+          release && isNewerRelease(release, active) ? 'available' : 'up-to-date'
+        );
+        return;
+      }
+    }
 
+    this.checkState.set('checking');
+    this.latest.set(null);
     try {
       const manifest = await this.fetchLatestManifest();
       this.latest.set(manifest);
 
-      if (this.isNewerThanActiveData(manifest)) {
-        this.checkState.set('available');
+      this.saveCheck({
+        until: Date.now() + CHECK_INTERVAL,
+        limited: false,
+        activeVersion: active.version,
+        release: manifest && {
+          version: manifest.version,
+          generatedAt: manifest.generatedAt,
+          gitSha: manifest.gitSha,
+        },
+      });
+      this.checkState.set(
+        manifest && isNewerRelease(manifest, active) ? 'available' : 'up-to-date'
+      );
+    } catch (error) {
+      const until = rateLimitReset(error);
+      if (until) {
+        this.saveCheck({ until, limited: true });
+        this.showRateLimit(until);
         return;
       }
-
-      this.checkState.set('up-to-date');
-    } catch (error) {
       this.checkState.set('error');
-      this.message.set(
-        error instanceof Error ? error.message : 'Could not check for data updates.'
-      );
+      this.message.set('The update service is unavailable. You can keep browsing this archive.');
+    }
+  }
+
+  private showRateLimit(until: number) {
+    this.checkState.set('error');
+    this.message.set(
+      `Update checks are paused. Try again after ${new Date(until).toLocaleTimeString()}.`
+    );
+  }
+
+  private saveCheck(check: CheckCache) {
+    this.cachedCheck = check;
+    try {
+      this.document.defaultView?.localStorage.setItem(UPDATE_CHECK_KEY, JSON.stringify(check));
+    } catch {
+      // Keep this page's cache even when storage is blocked.
+    }
+  }
+
+  private readCheck(): CheckCache | null {
+    try {
+      const text = this.document.defaultView?.localStorage.getItem(UPDATE_CHECK_KEY);
+      if (!text) return null;
+      const check: CheckCache = JSON.parse(text);
+      if (!Number.isFinite(check.until) || check.until <= Date.now()) return null;
+      if (check.limited) return check;
+      // A cached offer is display-only. Never take download URLs or checksums from storage.
+      if (check.release) {
+        const { version, generatedAt, gitSha } = check.release;
+        if (
+          typeof version !== 'string' ||
+          typeof generatedAt !== 'string' ||
+          typeof gitSha !== 'string'
+        )
+          return null;
+        check.release = { version, generatedAt, gitSha };
+      }
+      return check;
+    } catch {
+      return null;
     }
   }
 
@@ -96,8 +197,11 @@ export class DataUpdateService {
   }
 
   async installLatestUpdate(): Promise<void> {
-    const manifest = this.latest();
-    if (!manifest) {
+    if (!this.updateAvailable()) return;
+    const version = this.latest()?.version;
+    if (!this.latestManifest()) await this.checkForUpdates(true);
+    const manifest = this.latestManifest();
+    if (!manifest || manifest.version !== version || !this.updateAvailable()) {
       return;
     }
 
@@ -142,10 +246,15 @@ export class DataUpdateService {
     await this.checkForUpdates();
   }
 
-  private async fetchLatestManifest(): Promise<DataBundleManifest> {
+  private async fetchLatestManifest(): Promise<DataBundleManifest | null> {
     const release = await lastValueFrom(
       this.http.get<GitHubRelease>(environment.dataUpdates.githubLatestReleaseApiUrl)
     );
+    const active = this.activeDataInfo();
+    if (!active) return null;
+    const order = compareReleaseTags(release.tag_name, active.version);
+    if (order !== null && order <= 0) return null;
+
     const manifestAsset = this.findManifestAsset(release.assets);
     if (manifestAsset) {
       return lastValueFrom(this.http.get<DataBundleManifest>(manifestAsset.browser_download_url));
@@ -255,25 +364,6 @@ export class DataUpdateService {
 
   private rawGithubUrl(tagName: string, path: string): string {
     return `https://raw.githubusercontent.com/dills122/footy-data-kit/${encodeURIComponent(tagName)}/${path}`;
-  }
-
-  private isNewerThanActiveData(manifest: DataBundleManifest): boolean {
-    const activeData = this.activeDataInfo();
-    if (!activeData) {
-      return false;
-    }
-
-    if (manifest.gitSha && activeData.gitSha && manifest.gitSha === activeData.gitSha) {
-      return false;
-    }
-
-    const remoteTime = Date.parse(manifest.generatedAt);
-    const activeTime = Date.parse(activeData.generatedAt);
-    if (Number.isFinite(remoteTime) && Number.isFinite(activeTime)) {
-      return remoteTime > activeTime;
-    }
-
-    return manifest.version !== activeData.version;
   }
 
   private downloadText(url: string): Promise<string> {

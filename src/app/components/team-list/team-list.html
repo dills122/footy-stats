@@ -191,7 +191,7 @@
   </div>
 
   <div class="mobile-team-list" aria-label="Clubs">
-    @for (team of filteredTeams(); track team.id) {
+    @for (team of filteredTeams(); track team.clubIds[0] ?? team.id) {
     <article class="mobile-team-card">
       <div class="mobile-team-main">
         @if (primaryClubId(team); as clubId) {

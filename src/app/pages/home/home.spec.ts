@@ -136,6 +136,13 @@ describe('Home', () => {
     expect(element.querySelector('.archive-meta')?.textContent).toContain('3 clubs');
   });
 
+  it('counts club identities once across historical name changes', () => {
+    store.hydrate(archiveFixture(), (name) =>
+      name === 'Charlie City' ? 'bravo town' : name.toLowerCase()
+    );
+    expect(component.teamsCount()).toBe(2);
+  });
+
   it('builds split flaps only after hydration and keeps intermediate digits decorative', () => {
     const root: HTMLElement = fixture.nativeElement;
     expect(root.querySelector('.ticker')).toBeNull();

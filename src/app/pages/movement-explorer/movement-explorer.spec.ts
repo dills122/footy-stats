@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { LeagueStore } from '@app/store/league.store';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { MovementExplorer } from './movement-explorer';
 
 jest.mock('echarts/charts', () => ({ LineChart: {} }));
@@ -105,6 +105,81 @@ describe('MovementExplorer chart presentation', () => {
     }
   });
 
+  it('jumps to the focused club and year and disables missing destinations', () => {
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: {
+        1943: { seasonInfo: {} },
+        1998: {
+          tier1: [row('Manchester United', 1)],
+          tier3: [{ ...row('Manchester City', 3), wasPromoted: true }],
+        },
+        1999: { tier1: [row('Manchester United', 1)] },
+      },
+    });
+    openQuery({
+      teams: 'Manchester United,Manchester City',
+      start: '1943',
+      end: '1999',
+      season: '1998',
+    });
+    const root: HTMLElement = fixture.nativeElement;
+    const jump = root.querySelector<HTMLButtonElement>('app-season-readout button')!;
+    const select = root.querySelector<HTMLSelectElement>('app-season-readout select')!;
+    component.toggleFocusedTeam(2);
+    fixture.detectChanges();
+    const previousScroll = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = jest.fn();
+    try {
+      jump.click();
+      fixture.detectChanges();
+      const target = document.activeElement!;
+      expect(target.closest('table')?.querySelector('caption')?.textContent).toBe(
+        'Manchester City'
+      );
+      expect(target.textContent).toContain('1998');
+      expect(target.textContent).toContain('Promoted');
+      select.value = '1999';
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(jump.disabled).toBe(true);
+      component.toggleFocusedTeam(2);
+      fixture.detectChanges();
+      expect(jump.disabled).toBe(false);
+      select.value = '1943';
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(jump.disabled).toBe(true);
+      expect(root.querySelector('app-season-readout p')?.textContent).toContain('Second World War');
+    } finally {
+      HTMLElement.prototype.scrollIntoView = previousScroll;
+    }
+  });
+
+  it('retains reprieve flags in exports without marking the club as relegated', () => {
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: {
+        2010: {
+          tier5: [
+            {
+              ...row('Club', 22),
+              wasRelegated: true,
+              wasReprieved: true,
+              outcomeStatus: 'reprieved',
+            },
+          ],
+        },
+      },
+    });
+    openQuery({ teams: 'Club', start: '2010', end: '2010', mode: 'events' });
+    expect(component.chartOptions()).toMatchObject({ series: [{ markPoint: { data: [] } }] });
+    expect(component.exportRows()).toMatchObject([
+      { wasRelegated: true, wasReprieved: true, outcomeStatus: 'reprieved' },
+    ]);
+    expect(fixture.nativeElement.querySelector('app-season-readout p').textContent).toContain(
+      'reprieved'
+    );
+  });
+
   it('preserves the competition in level paths and exported rows across regional moves', () => {
     const store = TestBed.inject(LeagueStore);
     store.hydrate({
@@ -177,6 +252,10 @@ describe('MovementExplorer chart presentation', () => {
       expect(component.selectedTeamIds()).toEqual([4, 1]);
       expect(fixture.nativeElement.textContent.includes('numeric club IDs')).toBe(teams === '4,1');
       jest.advanceTimersByTime(160);
+      if (teams === 'Manchester City,Arsenal') {
+        expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+        return;
+      }
       expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
         [],
         expect.objectContaining({
@@ -223,6 +302,194 @@ describe('MovementExplorer chart presentation', () => {
     fixture.detectChanges();
     expect(component.selectedTeams().map(({ name }) => name)).toContain('Manchester City');
     expect(document.activeElement).toBe(field);
+  });
+
+  function openQuery(params: Record<string, string>) {
+    fixture.destroy();
+    const query = new BehaviorSubject(convertToParamMap(params));
+    Object.assign(TestBed.inject(ActivatedRoute), {
+      queryParamMap: query,
+      snapshot: { queryParamMap: query.value },
+    });
+    fixture = TestBed.createComponent(MovementExplorer);
+    fixture.detectChanges();
+    component = fixture.componentInstance;
+    return query;
+  }
+
+  it.each(['Newton Heath,Manchester United', 'Manchester United,Newton Heath'])(
+    'counts %s once and uses the name from each season',
+    (teams) => {
+      TestBed.inject(LeagueStore).hydrate({
+        seasons: {
+          1899: { tier2: [row('Newton Heath', 1)] },
+          2025: { tier1: [row('Manchester United', 1)] },
+        },
+      });
+      openQuery({ teams, start: '1899', end: '2025' });
+      expect(component.selectedTeamIds()).toEqual([2]);
+      expect(component.exportRows().map((point) => point['teamName'])).toEqual([
+        'Newton Heath',
+        'Manchester United',
+      ]);
+      const element: HTMLElement = fixture.nativeElement;
+      expect(element.querySelector('app-season-readout p')?.textContent).toContain(
+        'Manchester United'
+      );
+      const season = element.querySelector<HTMLSelectElement>('app-season-readout select')!;
+      season.value = '1899';
+      season.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(element.querySelector('app-season-readout p')?.textContent).toContain('Newton Heath');
+      component.clearSelectedTeams();
+      component.addTeam(1);
+      component.addQuickPickTeam(2);
+      expect(component.selectedTeamIds()).toEqual([2]);
+      expect(component.filteredTeamOptions()).toHaveLength(0);
+    }
+  );
+
+  it('resolves archived name changes with one club ID', () => {
+    TestBed.inject(LeagueStore).hydrate(
+      {
+        seasons: {
+          1899: { tier2: [row('Small Heath', 1)] },
+          2025: { tier1: [row('Birmingham City', 1)] },
+        },
+      },
+      () => 'birmingham-city'
+    );
+    openQuery({ teams: 'Small Heath,Birmingham City', start: '1899', end: '2025' });
+    expect(component.selectedTeamIds()).toEqual([2]);
+    expect(component.teamSeries()[0].points).toHaveLength(2);
+  });
+
+  it('keeps unrelated namesakes separate and links their own archived histories', () => {
+    TestBed.inject(LeagueStore).hydrate(
+      {
+        seasons: {
+          1950: { tier3: [row('Gateshead', 4)] },
+          1951: { tier3: [row('Gateshead', 1)] },
+          2025: { tier5: [row('Gateshead', 2)] },
+        },
+      },
+      (_, year) => (year < 1960 ? 'gateshead 1899' : 'gateshead')
+    );
+    openQuery({ teams: 'Gateshead,Gateshead (1950–1951)', start: '1950', end: '2025' });
+    expect(
+      component.teamSeries().map((series) => series.points.map((point) => point.season))
+    ).toEqual([[2025], [1950, 1951]]);
+    expect(component.exportRows().map((point) => point['clubId'])).toEqual([
+      'gateshead',
+      'gateshead 1899',
+      'gateshead 1899',
+    ]);
+    expect(component.teamSeries().map((series) => series.teamName)).toEqual([
+      'Gateshead',
+      'Gateshead (1950–1951)',
+    ]);
+  });
+
+  it('matches labelled compact keys to the lines even when selections are out of order', () => {
+    component.isCompactViewport.set(true);
+    component.setSelectedTeamIds([4, 2, 1, 3, 5]);
+    fixture.detectChanges();
+    const keys = fixture.nativeElement.querySelectorAll('.path-key');
+    const options = component.chartOptions() as { series: { lineStyle: { type: number[] } }[] };
+    expect(keys).toHaveLength(5);
+    component.teamSeries().forEach((series, i) => {
+      const line = keys[i].querySelector('line');
+      expect(keys[i].textContent).toContain(series.teamName);
+      expect(line.getAttribute('stroke')).toBe(series.color);
+      expect(line.getAttribute('stroke-dasharray')).toBe(
+        i ? options.series[i].lineStyle.type.join(' ') : null
+      );
+    });
+  });
+
+  it('shares explicit mode and season changes and restores history and safe defaults', () => {
+    jest.useFakeTimers();
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const params = { teams: 'Arsenal,Chelsea', start: '2024', end: '2025' };
+    const query = openQuery(params);
+    component.setChartDetailMode('events');
+    fixture.detectChanges();
+    jest.advanceTimersByTime(160);
+    const season = fixture.nativeElement.querySelector('app-season-readout select');
+    season.value = '2024';
+    season.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    jest.advanceTimersByTime(160);
+    expect(navigate).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ ...params, mode: 'events', season: '2024' }),
+        replaceUrl: false,
+      })
+    );
+    query.next(convertToParamMap(params));
+    fixture.detectChanges();
+    expect(component.chartDetailMode()).toBe('path');
+    expect(season.value).toBe('2025');
+    query.next(convertToParamMap({ ...params, mode: 'events', season: '2024' }));
+    fixture.detectChanges();
+    expect(component.chartDetailMode()).toBe('events');
+    expect(season.value).toBe('2024');
+    query.next(convertToParamMap({ ...params, mode: 'unknown', season: '9999' }));
+    fixture.detectChanges();
+    expect(component.chartDetailMode()).toBe('path');
+    expect(season.value).toBe('2025');
+  });
+
+  it('keeps paths visible when the focused club falls outside the selected years', () => {
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: {
+        1910: { tier2: [row('Leeds City', 1)] },
+        2025: { tier1: [row('Leeds United', 1)] },
+      },
+    });
+    openQuery({ teams: 'Leeds City,Leeds United', start: '1910', end: '2025' });
+    component.toggleFocusedTeam(1);
+    expect(component.focusedTeamId()).toBe(1);
+    component.onStartSeasonInput('2025');
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const focus = element.querySelector<HTMLButtonElement>('[aria-label="Focus Leeds City"]')!;
+    expect(focus.disabled).toBe(true);
+    expect(component.focusedTeamId()).toBeNull();
+    component.toggleFocusedTeam(1);
+    expect(component.focusedTeamId()).toBeNull();
+    expect(element.textContent).toContain('Leeds City');
+    element.querySelector<HTMLButtonElement>('.no-records button')!.click();
+    fixture.detectChanges();
+    expect(focus.disabled).toBe(false);
+  });
+
+  it('keeps keyboard focus on adjacent remove controls or the club search', () => {
+    component.configCollapsed.set(false);
+    component.setSelectedTeamIds([3, 2, 1]);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const search = element.querySelector<HTMLInputElement>('.search-field input');
+    const remove = (name: string) =>
+      element.querySelector<HTMLButtonElement>(`[aria-label="Remove ${name}"]`)!;
+    remove('Arsenal').focus();
+    remove('Arsenal').click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(remove('Chelsea'));
+    remove('Liverpool').click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(remove('Chelsea'));
+    remove('Chelsea').click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(search);
+    component.setSelectedTeamIds([1, 2]);
+    fixture.detectChanges();
+    const clear = element.querySelector<HTMLButtonElement>('.selected-block .clear-btn')!;
+    clear.focus();
+    clear.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(search);
   });
 
   it('keeps dense Terrace comparisons legible and makes inactive clubs distinct', () => {

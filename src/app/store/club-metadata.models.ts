@@ -35,6 +35,7 @@ export interface ClubMetadataRelationship {
   clubKey: string;
   relationship: string;
   direction: string;
+  label?: string;
   sourceRefs?: ClubMetadataSourceRef[];
 }
 
@@ -48,6 +49,7 @@ export interface ClubMetadataObservedName {
 }
 
 export interface ClubMetadataRecord {
+  clubId?: string;
   canonicalName: string;
   status?: ClubMetadataStatus;
   history?: {
@@ -72,7 +74,7 @@ export interface ClubMetadataRecord {
   };
 }
 
-export type ClubMetadata = ClubMetadataRecord & { clubId: string };
+export type ClubMetadata = ClubMetadataRecord & { clubId: string; clubKey?: string };
 
 export interface ClubMetadataDocument {
   metadata: DataAssetMetadata;

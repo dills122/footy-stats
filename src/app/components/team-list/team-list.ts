@@ -150,6 +150,6 @@ export class TeamList {
   }
 
   statusLabel(team: TeamDirectoryItem): string {
-    return team.status === 'active' ? 'Active' : 'Historical';
+    return team.status.charAt(0).toUpperCase() + team.status.slice(1);
   }
 }

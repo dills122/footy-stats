@@ -197,6 +197,10 @@ html {
   overflow-x: clip;
 }
 
+html:has(app-data-issue-report-dialog.report-open) {
+  overflow: hidden;
+}
+
 @media (max-width: 599px) {
   html {
     --app-toolbar-height: 57px;

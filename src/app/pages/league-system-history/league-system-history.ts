@@ -8,6 +8,7 @@ import { LeagueStore } from '@app/store/league.store';
 import type { ExportSummary } from '@app/utils/data-export';
 import {
   LEAGUE_SYSTEM_ERAS,
+  archiveEra,
   leagueSystemExportRows,
   type LeagueSystemEra,
   type TierBand,
@@ -24,20 +25,25 @@ export class LeagueSystemHistory {
 
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  readonly eras = LEAGUE_SYSTEM_ERAS;
-  readonly activeEraId = signal(this.eras.at(-1)?.id ?? '');
+  readonly eras = computed(() => {
+    const seasons = this.store.getSeasonTiers();
+    return LEAGUE_SYSTEM_ERAS.map((era) =>
+      archiveEra(era, seasons, (season, tier) => this.store.getCompetitionName(season, tier))
+    );
+  });
+  readonly activeEraId = signal(this.eras().at(-1)?.id ?? '');
   readonly eraSelectorCollapsed = signal(true);
 
   constructor() {
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const id = params.get('era');
-      this.activeEraId.set(this.eras.find((era) => era.id === id)?.id ?? this.eras.at(-1)!.id);
+      this.activeEraId.set(this.eras().find((era) => era.id === id)?.id ?? this.eras().at(-1)!.id);
     });
   }
 
   activeEra = computed<LeagueSystemEra>(() => {
     const activeId = this.activeEraId();
-    return this.eras.find((era) => era.id === activeId) ?? this.eras[this.eras.length - 1];
+    return this.eras().find((era) => era.id === activeId) ?? this.eras()[this.eras().length - 1];
   });
   tableQueryParams = computed(() => {
     const { startSeason, endSeason } = this.activeEra();
@@ -60,14 +66,14 @@ export class LeagueSystemHistory {
   });
   exportSummary = computed<ExportSummary>(() => ({
     page: 'League System History',
-    eras: this.eras.length,
+    eras: this.eras().length,
     selectedEra: this.activeEra().label,
     selectedHeadline: this.activeEra().headline,
   }));
-  exportRows = computed(() => leagueSystemExportRows(this.eras));
+  exportRows = computed(() => leagueSystemExportRows(this.eras()));
 
   selectEra(eraId: string) {
-    if (this.eras.some((era) => era.id === eraId)) {
+    if (this.eras().some((era) => era.id === eraId)) {
       this.activeEraId.set(eraId);
       this.eraSelectorCollapsed.set(true);
       void this.router.navigate([], {
@@ -90,6 +96,8 @@ export class LeagueSystemHistory {
   }
 
   tierKeyLabel(tier: TierBand): string {
-    return tier.tierKeys.join(' / ');
+    return tier.tierKeys.some((key) => key.includes('-'))
+      ? tier.tierKeys.length + ' divisions'
+      : tier.tierKeys.join(' / ');
   }
 }

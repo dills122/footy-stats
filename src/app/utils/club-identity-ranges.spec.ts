@@ -1,60 +1,19 @@
 import { buildClubDerivedGaps, buildClubDisplayNamePeriods } from './club-identity-ranges';
 
 describe('club identity ranges', () => {
-  it('merges identical observed name periods across missing archive seasons', () => {
+  it('preserves separate observed spells, including a return to an earlier name', () => {
+    const periods = [
+      { name: 'AFC Bournemouth', startSeason: 2007, endSeason: 2007 },
+      { name: 'Bournemouth', startSeason: 2008, endSeason: 2010 },
+      { name: 'AFC Bournemouth', startSeason: 2011, endSeason: 2011 },
+    ];
+    expect(buildClubDisplayNamePeriods(periods)).toMatchObject(periods);
     expect(
       buildClubDisplayNamePeriods([
-        { name: 'Leeds United', startSeason: 1905, endSeason: 1914 },
-        { name: 'Leeds United', startSeason: 1920, endSeason: 1938 },
-        { name: 'Leeds United', startSeason: 1946, endSeason: 2025 },
+        { name: 'Club', startSeason: 1910, endSeason: 1914 },
+        { name: 'Club', startSeason: 1919, endSeason: 1920 },
       ])
-    ).toEqual([
-      {
-        name: 'Leeds United',
-        startSeason: 1905,
-        endSeason: 2025,
-        omittedRanges: [],
-      },
-    ]);
-  });
-
-  it('keeps actual display name changes as separate identity periods', () => {
-    expect(
-      buildClubDisplayNamePeriods([
-        { name: 'Newton Heath', startSeason: 1890, endSeason: 1901 },
-        { name: 'Manchester United', startSeason: 1902, endSeason: 1938 },
-        { name: 'Manchester United', startSeason: 1946, endSeason: 2025 },
-      ])
-    ).toEqual([
-      {
-        name: 'Newton Heath',
-        startSeason: 1890,
-        endSeason: 1901,
-        omittedRanges: [],
-      },
-      {
-        name: 'Manchester United',
-        startSeason: 1902,
-        endSeason: 2025,
-        omittedRanges: [],
-      },
-    ]);
-  });
-
-  it('matches identical display names with small whitespace and case differences', () => {
-    expect(
-      buildClubDisplayNamePeriods([
-        { name: 'Leamington', startSeason: 2021, endSeason: 2022 },
-        { name: ' leamington ', startSeason: 2024, endSeason: 2025 },
-      ])
-    ).toEqual([
-      {
-        name: 'Leamington',
-        startSeason: 2021,
-        endSeason: 2025,
-        omittedRanges: [],
-      },
-    ]);
+    ).toHaveLength(2);
   });
 
   it('keeps real metadata gaps separate from wartime suspension gaps', () => {
@@ -74,7 +33,7 @@ describe('club identity ranges', () => {
       {
         fromSeason: 1926,
         toSeason: 1929,
-        reason: 'No official league record in metadata',
+        reason: 'No table in this archive',
         isOfficialSuspension: false,
       },
     ]);

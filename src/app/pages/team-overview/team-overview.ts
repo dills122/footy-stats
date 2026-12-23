@@ -1,3 +1,5 @@
+import { bestRecordedFinish } from '@app/utils/team-deep-stats';
+import { isRelegated, outcomeLabel } from '@app/utils/season-outcome';
 import { formatSeason } from '@app/utils/format-season';
 import { CommonModule } from '@angular/common';
 import {
@@ -33,21 +35,16 @@ import {
   buildClubDisplayNamePeriods,
   type ClubDisplayNamePeriod,
 } from '@app/utils/club-identity-ranges';
-import { competitionLevel } from '@app/utils/competition-level';
+import { clubCompetitionGroups } from '@app/utils/club-competition-group';
+import {
+  competitionLevel,
+  historicalProfileLabel,
+  historicalProfileTier,
+} from '@app/utils/competition-level';
 import { buildClubPerformanceMilestones } from '@app/utils/club-performance-milestones';
 import { buildWikipediaLinks } from '@app/utils/link-builders';
 import { getWartimeSuspensionRanges } from '@app/utils/wartime-suspensions';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
-
-const TIER_LABELS: Record<string, string> = {
-  tier1: 'Premier League',
-  tier2: 'Championship',
-  tier3: 'League One',
-  tier4: 'League Two',
-  tier5: 'National League',
-  tier6: 'National League North',
-  tier7: 'National League South',
-};
 
 const RELATIONSHIP_LABELS: Record<string, string> = {
   merger: 'Merger',
@@ -126,6 +123,7 @@ echarts.use([LineChart, GridComponent, TooltipComponent, MarkAreaComponent, Canv
   styleUrl: './team-overview.scss',
 })
 export class TeamOverview implements AfterViewInit, OnDestroy {
+  protected readonly profileTier = historicalProfileTier;
   private themeService = inject(ThemeService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -163,7 +161,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
   club = computed(() => this.clubMetadataStore.getClubById(this.clubId()));
   entries = computed(() =>
     this.leagueStore
-      .getEntriesByClubId(this.clubId())
+      .getEntriesByClubId(this.club()?.clubKey ?? this.clubId())
       .slice()
       .sort((a, b) => b.season - a.season || this.tierRank(a.tier) - this.tierRank(b.tier))
   );
@@ -201,17 +199,19 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     return topTierEntries.reduce((best, entry) => (entry.pos < best.pos ? entry : best));
   });
   tierSummary = computed(() => {
-    const counts = new Map<string, number>();
-    this.entries().forEach((entry) => counts.set(entry.tier, (counts.get(entry.tier) ?? 0) + 1));
-    return Array.from(counts.entries())
-      .map(([tier, count]) => ({ tier, label: this.tierLabel(tier), count }))
+    return Array.from(clubCompetitionGroups(this.entries()))
+      .map(([tier, rows]) => ({
+        tier,
+        label: historicalProfileLabel(tier, this.tierLabel(rows[0].tier, rows[0].season)),
+        count: rows.length,
+      }))
       .sort((a, b) => this.tierRank(a.tier) - this.tierRank(b.tier));
   });
   movementSummary = computed(() => {
     const entries = this.entries();
     return {
       promoted: entries.filter((entry) => entry.wasPromoted).length,
-      relegated: entries.filter((entry) => entry.wasRelegated).length,
+      relegated: entries.filter(isRelegated).length,
       reprieved: entries.filter((entry) => entry.wasReprieved).length,
     };
   });
@@ -244,7 +244,9 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       'No explicit fold, merger, or exit reason is recorded in metadata yet.';
     if (exitReasonDetail) {
       relationshipDetail = exitReasonDetail;
-    } else if (relationship) {
+    } else if (relationship?.label) {
+      relationshipDetail = relationship.label;
+    } else if (relationship?.relatedClubId) {
       relationshipDetail = `${this.relationshipLabel(relationship.relationship, relationship.direction)} ${relationship.relatedName}.`;
     }
 
@@ -262,16 +264,30 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
   );
   gapRows = computed(() => {
     const explicitGaps = this.club()?.history?.absenceExplanations ?? [];
-    if (explicitGaps.length) {
-      return explicitGaps.map((gap) => ({
+    const known = explicitGaps
+      .slice()
+      .sort((a, b) => a.fromSeason - b.fromSeason)
+      .map((gap) => ({
         fromSeason: gap.fromSeason,
         toSeason: gap.toSeason,
         reason: gap.reason || gap.basis || 'Recorded absence',
         isOfficialSuspension: false,
       }));
-    }
-
-    return buildClubDerivedGaps(this.club()?.derived.observedNamePeriods ?? []);
+    const missing = buildClubDerivedGaps(this.club()?.derived.observedNamePeriods ?? []).flatMap(
+      (gap) => {
+        const remaining = [];
+        let start = gap.fromSeason;
+        for (const item of known) {
+          if (item.fromSeason > gap.toSeason) break;
+          if (item.fromSeason > start)
+            remaining.push({ ...gap, fromSeason: start, toSeason: item.fromSeason - 1 });
+          start = Math.max(start, (item.toSeason ?? gap.toSeason) + 1);
+        }
+        if (start <= gap.toSeason) remaining.push({ ...gap, fromSeason: start });
+        return remaining;
+      }
+    );
+    return [...known, ...missing].sort((a, b) => a.fromSeason - b.fromSeason);
   });
   recentEntries = computed(() => this.entries().slice(0, 12));
   recentSeasonRows = computed<RecentSeasonRow[]>(() =>
@@ -282,7 +298,8 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
   );
   exportSummary = computed<ExportSummary>(() => ({
     page: 'Club Profile',
-    clubId: this.clubId(),
+    clubId: this.club()?.clubKey ?? this.clubId(),
+    sourceClubId: this.club()?.clubId ?? this.clubId(),
     clubName: this.club()?.canonicalName ?? '',
     status: this.statusLabel(),
     trackedSeasons: this.club()?.derived.totalSeasonsSeen ?? this.entries().length,
@@ -296,6 +313,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       tierLabel: this.tierLabel(entry.tier, entry.season),
       teamName: this.leagueStore.getTeamNameById(entry.teamId),
       clubId: entry.clubId,
+      sourceClubId: this.club()?.clubId ?? entry.clubId,
       position: entry.pos,
       played: entry.played,
       won: entry.won,
@@ -310,6 +328,8 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       wasRelegated: entry.wasRelegated,
       wasReElected: entry.wasReElected,
       wasReprieved: entry.wasReprieved,
+      outcomeStatus: entry.outcomeStatus ?? null,
+      isExpansionTeam: entry.isExpansionTeam,
       notes: entry.notes,
     }))
   );
@@ -340,6 +360,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
   }
 
   identityPeriodRangeLabel(period: ClubDisplayNamePeriod): string {
+    if (period.startSeason === period.endSeason) return formatSeason(period.startSeason);
     return `${period.startSeason}-${this.seasonEndLabel(period.endSeason)}`;
   }
 
@@ -352,7 +373,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     return `${club.derived.firstSeenSeason} to ${this.seasonEndLabel(club.derived.lastSeenSeason)}`;
   }
 
-  private seasonEndLabel(season: number): string {
+  protected seasonEndLabel(season: number): string {
     return formatSeason(season);
   }
 
@@ -474,7 +495,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       tierLabel: this.tierLabel(entry.tier, entry.season),
       positionLabel: this.ordinal(entry.pos),
       recordLabel: `${entry.won}-${entry.drawn}-${entry.lost}`,
-      movementLabel: this.movementLabel(entry),
+      movementLabel: outcomeLabel(entry),
     }))
   );
   compactSnapshotFacts = computed<SnapshotFact[]>(() => {
@@ -488,7 +509,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       }),
       { won: 0, drawn: 0, lost: 0, points: 0 }
     );
-    const bestFinish = this.topTierBestFinish();
+    const bestFinish = bestRecordedFinish(entries);
     const averagePoints = entries.length ? (totalRecord.points / entries.length).toFixed(1) : null;
 
     return [
@@ -509,6 +530,7 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
   performanceMilestones = computed(() => buildClubPerformanceMilestones(this.entries()));
   milestoneCards = computed<MilestoneCard[]>(() => {
     const milestones = this.performanceMilestones();
+    const gap = milestones.longestNonWartimeGap;
 
     return [
       {
@@ -535,11 +557,9 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
       },
       {
         label: 'Largest non-war gap',
-        value: milestones.longestNonWartimeGap
-          ? `${milestones.longestNonWartimeGap.fromSeason}-${milestones.longestNonWartimeGap.toSeason}`
-          : 'No non-war gaps',
-        detail: milestones.longestNonWartimeGap
-          ? `${milestones.longestNonWartimeGap.seasons} missing seasons between table records.`
+        value: gap ? `${gap.fromSeason}-${gap.toSeason}` : 'No non-war gaps',
+        detail: gap
+          ? `${gap.seasons} missing season${gap.seasons === 1 ? '' : 's'} between table records.`
           : 'Only official wartime suspensions or continuous records were found.',
       },
       {
@@ -677,21 +697,13 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     };
   });
 
-  tierLabel(tier: string, season?: number): string {
-    if (season !== undefined) return this.leagueStore.getCompetitionName(season, tier);
-    const latest = this.entries().find((entry) => entry.tier === tier);
-    return (
-      TIER_LABELS[tier] ??
-      (latest ? this.leagueStore.getCompetitionName(latest.season, tier) : tier)
-    );
-  }
-
-  aliasLetter(alias: string): string {
-    return alias.trim().charAt(0).toUpperCase();
+  tierLabel(tier: string, season: number): string {
+    return this.leagueStore.getCompetitionName(season, tier);
   }
 
   relationshipLabel(relationship: string, direction: string): string {
     const relationshipLabel = RELATIONSHIP_LABELS[relationship] ?? relationship;
+    if (relationship === direction) return relationshipLabel;
     const directionLabel = RELATIONSHIP_DIRECTION_LABELS[direction] ?? direction;
     return `${relationshipLabel} / ${directionLabel}`;
   }
@@ -723,22 +735,6 @@ export class TeamOverview implements AfterViewInit, OnDestroy {
     }
 
     return `${run.startSeason}-${run.endSeason} / ${run.rowCount} ${run.rowCount === 1 ? 'season' : 'seasons'}`;
-  }
-
-  private movementLabel(entry: LeagueTableEntry): string | null {
-    if (entry.wasPromoted) {
-      return 'Promoted';
-    }
-
-    if (entry.wasRelegated) {
-      return 'Relegated';
-    }
-
-    if (entry.wasReprieved) {
-      return 'Reprieved';
-    }
-
-    return null;
   }
 
   private movementYearsLabel(promoted: readonly number[], relegated: readonly number[]): string {

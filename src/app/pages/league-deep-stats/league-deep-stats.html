@@ -35,7 +35,7 @@
   <header class="profile-header app-page-header">
     <div class="app-page-header-copy">
       <p class="app-page-eyebrow">Deep Stats</p>
-      <h1 class="app-page-title">{{ tierLabel() }}</h1>
+      <h1 #sectionHeading id="top" tabindex="-1" class="app-page-title">{{ tierLabel() }}</h1>
       <p class="app-page-lede">
         League records across {{ profile()!.seasons.length }} tracked seasons from {{
         seasonRangeLabel() }}.
@@ -49,6 +49,32 @@
     </a>
     }
   </div>
+
+  <details #jump class="app-disclosure jump-menu">
+    <summary>Jump to</summary>
+    <nav aria-label="Jump to">
+      @for (section of sections; track section.id) {
+      <a
+        [routerLink]="statsRoute()"
+        [fragment]="section.id"
+        queryParamsHandling="preserve"
+        (click)="jump.open = false"
+      >
+        {{ section.title }}
+      </a>
+      }
+    </nav>
+  </details>
+  <ng-template #backToTop>
+    <a
+      class="back-to-top"
+      [routerLink]="statsRoute()"
+      fragment="top"
+      queryParamsHandling="preserve"
+    >
+      Back to top
+    </a>
+  </ng-template>
 
   <section class="stat-grid" aria-label="Deep league summary">
     <div class="stat-cell">
@@ -74,8 +100,9 @@
   <div class="deep-grid">
     <section class="deep-panel app-panel">
       <div class="panel-head">
-        <h2>Club Leaderboards</h2>
+        <h2 #sectionHeading id="club-leaderboards" tabindex="-1">Club Leaderboards</h2>
         <span>top archive totals</span>
+        <ng-container *ngTemplateOutlet="backToTop" />
       </div>
       <div class="leaderboard-grid">
         <section>
@@ -95,7 +122,7 @@
         </section>
 
         <section>
-          <h3>Most titles</h3>
+          <h3>First-place finishes</h3>
           <div class="rank-list">
             @for (row of leaderRows(profile()!.mostTitles); track row.key) {
             <div>
@@ -129,7 +156,7 @@
         <section>
           <h3>Longest stays</h3>
           <div class="rank-list">
-            @for (row of topRows(profile()!.longestStays); track row.key) {
+            @for (row of leaderRows(profile()!.longestStays); track row.key) {
             <div>
               <span>
                 @if (row.clubId) {
@@ -146,8 +173,9 @@
 
     <section class="deep-panel app-panel">
       <div class="panel-head">
-        <h2>Movement</h2>
+        <h2 #sectionHeading id="movement" tabindex="-1">Movement</h2>
         <span>{{ sourceTierLabel() }}</span>
+        <ng-container *ngTemplateOutlet="backToTop" />
       </div>
       <div class="leaderboard-grid">
         <section>
@@ -189,22 +217,23 @@
 
   <section class="deep-panel app-panel">
     <div class="panel-head">
-      <h2>Close Seasons</h2>
+      <h2 #sectionHeading id="close-seasons" tabindex="-1">Close Seasons</h2>
       <span>expanded race lists</span>
+      <ng-container *ngTemplateOutlet="backToTop" />
     </div>
     <div class="race-table-grid">
       <section>
-        <h3>Title races</h3>
+        <h3>First vs second</h3>
         <div class="deep-table">
-          @for (row of raceRows(profile()!.closeTitleRaces); track row.season) {
+          @for (row of raceRows(profile()!.closeTitleRaces); track row.season + row.tier) {
           <div class="race-row">
             <strong>
               <a
                 class="table-row-link"
                 [routerLink]="['/tables']"
-                [queryParams]="tableQueryParams(row.season)"
+                [queryParams]="{season: row.season, tier: row.tier}"
               >
-                {{ row.season }}
+                {{ seasonLabel(row.season, row.tier) }}
               </a>
             </strong>
             <span>
@@ -226,17 +255,17 @@
         </div>
       </section>
       <section>
-        <h3>Survival races</h3>
+        <h3>Place above the first relegated club</h3>
         <div class="deep-table">
-          @for (row of raceRows(profile()!.closeSurvivalRaces); track row.season) {
+          @for (row of raceRows(profile()!.closeSurvivalRaces); track row.season + row.tier) {
           <div class="race-row">
             <strong>
               <a
                 class="table-row-link"
                 [routerLink]="['/tables']"
-                [queryParams]="tableQueryParams(row.season)"
+                [queryParams]="{season: row.season, tier: row.tier}"
               >
-                {{ row.season }}
+                {{ seasonLabel(row.season, row.tier) }}
               </a>
             </strong>
             <span>
@@ -258,7 +287,7 @@
         </div>
       </section>
       <section>
-        <h3>Promotion races</h3>
+        <h3>Last promoted club and next place</h3>
         <div class="deep-table">
           @for (row of raceRows(profile()!.closePromotionRaces); track row.season + row.tier) {
           <div class="race-row">
@@ -269,7 +298,7 @@
                 [queryParams]="{season: row.season, tier: row.tier}"
                 [attr.aria-label]="row.season + ' ' + store.getCompetitionName(row.season, row.tier)"
               >
-                {{ row.season }}
+                {{ seasonLabel(row.season, row.tier) }}
               </a>
             </strong>
             <span>
@@ -295,16 +324,38 @@
 
   <section class="deep-panel app-panel">
     <div class="panel-head">
-      <h2>Season Competitiveness</h2>
+      <h2 #sectionHeading id="competitiveness" tabindex="-1">Season Competitiveness</h2>
       <span>points gaps by season</span>
+      <ng-container *ngTemplateOutlet="backToTop" />
     </div>
+    <p id="spread-definition">
+      <strong>Full spread</strong>
+      is the points gap from first to last in the archived standings. @if (hasNegativeGap()) { A
+      negative gap means the first-placed club earned fewer points than the club being compared. }
+    </p>
+    @if (spreadsWithNoGames().length) {
+    <div class="spread-notes">
+      <strong>* Last-place clubs with 0 games recorded</strong>
+      <ul>
+        @for (row of spreadsWithNoGames(); track row.season + row.tier) {
+        <li>
+          <a routerLink="/tables" [queryParams]="{season: row.season, tier: row.tier}">
+            {{ seasonLabel(row.season, row.tier) }}
+          </a>
+          · {{ row.lastName }} ({{ row.lastPoints }} pts) · {{ row.fullTableSpread }}-point spread
+        </li>
+        }
+      </ul>
+    </div>
+    }
     <div
       echarts
       class="competitiveness-chart"
       [options]="competitivenessChartOptions()"
       [autoResize]="true"
       role="img"
-      aria-label="Title gap and table compression by season"
+      aria-label="First to second and table compression by season"
+      aria-describedby="spread-definition"
     ></div>
     <details class="app-disclosure">
       <summary>Competitiveness data</summary>
@@ -313,18 +364,22 @@
         <thead>
           <tr>
             <th scope="col">Season</th>
-            <th scope="col">Title gap</th>
+            <th scope="col">First to second</th>
             <th scope="col">Mid-table gap</th>
             <th scope="col">Full spread</th>
           </tr>
         </thead>
         <tbody>
-          @for (row of competitivenessChartRows(); track row.season) {
+          @for (row of competitivenessChartRows(); track row.season + row.tier) {
           <tr>
-            <th scope="row">{{ row.season }}</th>
+            <th scope="row">{{ seasonLabel(row.season, row.tier) }}</th>
             <td>{{ row.titleGap }}</td>
             <td>{{ row.midTableGap }}</td>
-            <td>{{ row.fullTableSpread }}</td>
+            <td>
+              {{ row.fullTableSpread }} @if (row.lastPlayed === 0) {
+              <small>{{ row.lastName }} ({{ row.lastPoints }} pts, 0 games recorded)</small>
+              }
+            </td>
           </tr>
           }
         </tbody>
@@ -334,8 +389,9 @@
 
   <section class="deep-panel app-panel">
     <div class="panel-head">
-      <h2>Unique Clubs by Decade</h2>
+      <h2 #sectionHeading id="clubs-by-decade" tabindex="-1">Unique Clubs by Decade</h2>
       <span>tier variety</span>
+      <ng-container *ngTemplateOutlet="backToTop" />
     </div>
     <div
       echarts
@@ -371,19 +427,20 @@
 
   <section class="deep-panel app-panel">
     <div class="panel-head">
-      <h2>High-Churn Seasons</h2>
+      <h2 #sectionHeading id="high-churn" tabindex="-1">High-Churn Seasons</h2>
       <span>top movement seasons</span>
+      <ng-container *ngTemplateOutlet="backToTop" />
     </div>
     <div class="churn-table">
-      @for (row of topRows(profile()!.churnSeasons, 16); track row.season) {
-      <a [routerLink]="['/tables']" [queryParams]="tableQueryParams(row.season)">
+      @for (row of topRows(profile()!.churnSeasons, 16); track row.season + row.tier) {
+      <a [routerLink]="['/tables']" [queryParams]="{season: row.season, tier: row.tier}">
         <strong>{{ row.season }}</strong>
         <span>
-          {{ profile()!.sourceTiers.length ? row.promotedIn + ' promoted in' : 'Promotions in
-          untracked' }}
+          {{ row.promotedIn !== null ? row.promotedIn + ' promoted in' : 'Promotions in untracked'
+          }}
         </span>
         <span>{{ row.relegatedOut }} relegated out</span>
-        <em>{{ row.totalMovement }} total</em>
+        <em>{{ row.totalMovement }} tracked</em>
       </a>
       }
     </div>

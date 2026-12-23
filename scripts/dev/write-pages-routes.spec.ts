@@ -5,7 +5,8 @@ import { join } from 'node:path';
 
 describe('GitHub Pages route entry points', () => {
   const script = 'scripts/dev/write-pages-routes.mjs';
-  const shell = '<base href="/"><app-root></app-root><script src="main-HASH.js"></script>';
+  const title = '<title>FootyStats</title>';
+  const shell = title + '<base href="/"><app-root></app-root><script src="main-HASH.js"></script>';
   let output: string;
   const generatePages = () => execFileSync(process.execPath, [script, output]);
 
@@ -39,8 +40,25 @@ describe('GitHub Pages route entry points', () => {
       'leagues/tier7',
       'leagues/tier7/deep-stats',
     ]) {
-      expect(readFileSync(join(output, directory, 'index.html'), 'utf8')).toBe(shell);
+      const page = readFileSync(join(output, directory, 'index.html'), 'utf8');
+      expect(page).toContain(shell.slice(title.length));
+      expect(page).toContain('property="og:image"');
+      expect(page).toContain('name="description"');
     }
+  });
+
+  it('escapes names, gives clubs and leagues distinct previews and keeps query fallbacks neutral', () => {
+    writeFileSync(
+      join(output, 'assets', 'club-metadata.json'),
+      JSON.stringify({ clubs: { test: { canonicalName: 'A & B <United> "FC"' } } })
+    );
+    generatePages();
+    const html = (route: string) => readFileSync(join(output, route, 'index.html'), 'utf8');
+    expect(html('teams/test')).toContain('A &amp; B &lt;United&gt; &quot;FC&quot; · Club profile');
+    expect(html('teams/test')).not.toContain('<United>');
+    expect(html('leagues/tier7')).toContain('Sixth tier South · League profile');
+    expect(html('tables')).toContain('<title>League tables | FootyStats</title>');
+    expect(html('')).toContain('https://footy.dsteele.dev/share-card.png');
   });
 
   it('publishes the South slot and named division routes when only nested tables ship', () => {
@@ -59,9 +77,9 @@ describe('GitHub Pages route entry points', () => {
     );
     generatePages();
     for (const key of ['tier4', 'tier7', 'tier6-northern-premier', 'tier6-southern-midland']) {
-      expect(readFileSync(join(output, 'leagues', key, 'deep-stats', 'index.html'), 'utf8')).toBe(
-        shell
-      );
+      expect(
+        readFileSync(join(output, 'leagues', key, 'deep-stats', 'index.html'), 'utf8')
+      ).toContain(shell.slice(title.length));
     }
   });
 

@@ -9,97 +9,51 @@
   </header>
   }
   <dl class="facts">
+    @for (award of awards; track award.label) {
     <div class="fact">
-      <dt>Champion</dt>
+      <dt>{{ award.label }}</dt>
       <dd>
-        @if (champion?.clubId) {
-        <a class="app-club-link" [routerLink]="['/teams', champion!.clubId]">
-          {{ champion!.name }}
-        </a>
-        } @else { {{ champion?.name }} }
+        @for (team of award.teams; track team.teamName) { @if (!$first) {
+        <span>{{ ', ' }}</span>
+        } @if (team.clubId) {
+        <a class="app-club-link" [routerLink]="['/teams', team.clubId]">{{ team.teamName }}</a>
+        } @else { {{ team.teamName }} } } @empty { — }
       </dd>
     </div>
-    <div class="fact">
-      <dt>Top Scoring Team</dt>
-      <dd>
-        @if (topScoringTeam?.clubId) {
-        <a class="app-club-link" [routerLink]="['/teams', topScoringTeam!.clubId]">
-          {{ topScoringTeam!.name }}
-        </a>
-        } @else { {{ topScoringTeam?.name }} }
-      </dd>
-    </div>
-    <div class="fact">
-      <dt>Best Defense</dt>
-      <dd>
-        @if (bestDefense?.clubId) {
-        <a class="app-club-link" [routerLink]="['/teams', bestDefense!.clubId]">
-          {{ bestDefense!.name }}
-        </a>
-        } @else { {{ bestDefense?.name }} }
-      </dd>
-    </div>
+    }
     <div class="fact">
       <dt>Goals per match</dt>
       <dd>{{ avgGoalsPerGame ?? '—' }}</dd>
     </div>
-    @if (promotedTeams.length) {
+    @for (group of outcomes; track group.label) {
     <div class="fact fact--movement">
-      <dt>Promoted</dt>
+      <dt>{{ group.label }}</dt>
       <dd>
         <div class="chip-group">
-          @for (team of visibleMovementTeams(promotedTeams, promotedExpanded); track team) { @if
+          @for (team of visibleMovementTeams(group.teams, group.expanded); track team.name) { @if
           (team.clubId) {
-          <a class="chip chip-up app-club-link" [routerLink]="['/teams', team.clubId]">
+          <a
+            class="chip app-club-link"
+            [class]="team.chipClass"
+            [routerLink]="['/teams', team.clubId]"
+          >
             {{ team.name }}
           </a>
           } @else {
-          <span class="chip chip-up">{{ team.name }}</span>
-          } } @if (movementOverflowTeams(promotedTeams).length) {
+          <span class="chip" [class]="team.chipClass">{{ team.name }}</span>
+          } } @if (movementOverflowTeams(group.teams).length; as extra) {
           <button
             type="button"
             class="chip-toggle"
-            [attr.aria-expanded]="promotedExpanded"
-            (click)="togglePromotedExpanded()"
+            [attr.aria-expanded]="group.expanded"
+            (click)="group.expanded = !group.expanded"
           >
-            {{ promotedExpanded ? 'Show fewer' : '+' + movementOverflowTeams(promotedTeams).length +
-            ' more' }}
+            {{ group.expanded ? 'Show fewer' : '+' + extra + ' more' }}
           </button>
           }
         </div>
         <div class="print-movement-list">
-          @for (team of promotedTeams; track team) {
-          <span>{{ team.name }}</span>
-          }
-        </div>
-      </dd>
-    </div>
-    } @if (relegatedTeams.length) {
-    <div class="fact fact--movement">
-      <dt>Relegated</dt>
-      <dd>
-        <div class="chip-group">
-          @for (team of visibleMovementTeams(relegatedTeams, relegatedExpanded); track team) { @if
-          (team.clubId) {
-          <a class="chip chip-down app-club-link" [routerLink]="['/teams', team.clubId]">
-            {{ team.name }}
-          </a>
-          } @else {
-          <span class="chip chip-down">{{ team.name }}</span>
-          } } @if (movementOverflowTeams(relegatedTeams).length) {
-          <button
-            type="button"
-            class="chip-toggle"
-            [attr.aria-expanded]="relegatedExpanded"
-            (click)="toggleRelegatedExpanded()"
-          >
-            {{ relegatedExpanded ? 'Show fewer' : '+' + movementOverflowTeams(relegatedTeams).length
-            + ' more' }}
-          </button>
-          }
-        </div>
-        <div class="print-movement-list">
-          @for (team of relegatedTeams; track team) {
+          @for (team of group.teams; track team.name) {
           <span>{{ team.name }}</span>
           }
         </div>

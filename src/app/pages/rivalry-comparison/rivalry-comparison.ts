@@ -1,3 +1,4 @@
+import { ClubMetadataStore } from '@app/store/club-metadata.store';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ThemeService } from '@app/services/theme.service';
@@ -21,11 +22,8 @@ import type { LeagueTableEntry, Team } from '@app/store/league.models';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
 import { competitionLevel } from '@app/utils/competition-level';
-import {
-  buildClubIdentityTeamIndex,
-  getClubIdentityNames,
-  normalizeClubSearchText,
-} from '@app/utils/club-aliases';
+import { normalizeClubSearchText } from '@app/utils/club-aliases';
+import { buildClubSelections } from '@app/utils/club-selections';
 
 interface RivalryPreset {
   id: string;
@@ -151,6 +149,7 @@ echarts.use([
 export class RivalryComparison {
   private themeService = inject(ThemeService);
   private store = inject(LeagueStore);
+  private readonly clubMetadata = inject(ClubMetadataStore);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private queryParams = toSignal(this.route.queryParamMap, {
@@ -161,12 +160,14 @@ export class RivalryComparison {
   readonly rivalryPresets = RIVALRY_PRESETS;
   protected readonly showAllSeasons = signal(false);
 
-  teams = computed(() =>
-    this.store
-      .getTeams()
-      .slice()
-      .sort((a, b) => a.name.localeCompare(b.name))
+  private readonly clubIndex = computed(() =>
+    buildClubSelections(
+      this.store.getTeams(),
+      this.store.getFullTable(),
+      this.clubMetadata.getAllClubMetadata()
+    )
   );
+  teams = computed(() => this.clubIndex().options);
   availablePresets = computed(() =>
     this.rivalryPresets
       .map((preset) => ({
@@ -231,33 +232,22 @@ export class RivalryComparison {
   );
   comparisonRows = computed<RivalrySeasonRow[]>(() => {
     const { first, second } = this.selectedTeams();
-    const teams = this.teams();
-
     if (!first || !second) {
       return [];
     }
 
-    const firstTeamId = first.id;
-    const secondTeamId = second.id;
-    const selectedIdByTeamId = buildClubIdentityTeamIndex([firstTeamId, secondTeamId], teams);
-    const entriesBySelectedTeam = new Map<number, Map<number, LeagueTableEntry>>();
-
-    this.store.getFullTable().forEach((entry) => {
-      const selectedTeamId = selectedIdByTeamId.get(entry.teamId);
-      if (!selectedTeamId) {
-        return;
+    const entriesBySeason = (team: Team) => {
+      const rows = new Map<number, LeagueTableEntry>();
+      for (const entry of this.clubIndex().entriesFor(team.id)) {
+        const existing = rows.get(entry.season);
+        if (!existing || this.compareEntryStanding(entry, existing) < 0) {
+          rows.set(entry.season, entry);
+        }
       }
-
-      const entriesBySeason = entriesBySelectedTeam.get(selectedTeamId) ?? new Map();
-      const existing = entriesBySeason.get(entry.season);
-      if (!existing || this.compareEntryStanding(entry, existing) < 0) {
-        entriesBySeason.set(entry.season, entry);
-      }
-      entriesBySelectedTeam.set(selectedTeamId, entriesBySeason);
-    });
-
-    const firstEntries = entriesBySelectedTeam.get(firstTeamId) ?? new Map();
-    const secondEntries = entriesBySelectedTeam.get(secondTeamId) ?? new Map();
+      return rows;
+    };
+    const firstEntries = entriesBySeason(first);
+    const secondEntries = entriesBySeason(second);
 
     return Array.from(firstEntries.keys())
       .filter((season) => secondEntries.has(season))
@@ -438,11 +428,8 @@ export class RivalryComparison {
   }
 
   private isDifferentClub(team: Team, other: Team | null | undefined): boolean {
-    return (
-      !other ||
-      (!getClubIdentityNames(team.name).includes(other.name) &&
-        !team.clubIds.some((id) => other.clubIds.includes(id)))
-    );
+    const { byId } = this.clubIndex();
+    return !other || byId.get(team.id) !== byId.get(other.id);
   }
 
   ordinal(value: number): string {

@@ -142,19 +142,19 @@ describe('TeamOverview', () => {
     expect(component.backToTeamsQueryParams()).toEqual({ letter: 'A', filter: 'top-flight' });
   });
 
-  it('links to the club deep stats route', () => {
+  function showProfile(seasons = [2025], aliases = ['Alpha FC']) {
     component.club = (() => ({
       clubId: 'alpha fc',
       canonicalName: 'Alpha FC',
       derived: {
         source: 'football-data-output',
-        aliases: ['Alpha FC'],
+        aliases,
         observedNames: [],
         observedNamePeriods: [],
-        firstSeenSeason: 2020,
-        lastSeenSeason: 2025,
-        seasonsSeen: [],
-        totalSeasonsSeen: 1,
+        firstSeenSeason: seasons[0],
+        lastSeenSeason: seasons.at(-1),
+        seasonsSeen: seasons,
+        totalSeasonsSeen: seasons.length,
         tiersSeen: [],
         tierSeasons: [],
       },
@@ -162,11 +162,83 @@ describe('TeamOverview', () => {
     component.metadataLoaded = (() => true) as typeof component.metadataLoaded;
     component.clubId = (() => 'alpha fc') as typeof component.clubId;
     fixture.detectChanges();
+  }
 
-    const links = Array.from(fixture.nativeElement.querySelectorAll<HTMLAnchorElement>('a'));
+  it('labels one tracked season, row, alias, relationship and gap in the singular', () => {
+    component.entries = (() => [
+      { season: 2025, tier: 'tier1', teamId: 1, pos: 2, points: 80 },
+    ]) as unknown as typeof component.entries;
+    component.relationshipRows = (() => [
+      { relationship: 'successor', relatedName: 'Bravo FC' },
+    ]) as unknown as typeof component.relationshipRows;
+    component.gapRows = (() => [
+      { fromSeason: 2024, toSeason: 2024, reason: 'Not recorded' },
+    ]) as unknown as typeof component.gapRows;
+    showProfile();
+
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('.app-page-lede')?.textContent?.trim()).toBe(
+      '1 tracked season in 2025/26.'
+    );
+    const counts = Array.from(root.querySelectorAll('.panel-head > span'), (span) =>
+      span.textContent?.trim()
+    );
+    expect(counts).toEqual(expect.arrayContaining(['1 table row', '1 alias', '1 record', '1 gap']));
+  });
+
+  it('uses plural labels for multiple seasons, aliases and zero available rows', () => {
+    showProfile([2024, 2025], ['Alpha FC', 'Alpha']);
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain('2 tracked seasons from 2024 to 2025/26.');
+    expect(root.textContent).toContain('2 aliases');
+    expect(root.textContent).toContain('0 table rows');
+  });
+
+  it('keeps season headers and contextual reporting in both layouts', () => {
+    component.recentSeasonRows = (() => [
+      { season: 2024, tier: 'tier1', teamName: 'Alpha FC', pos: 2, points: 80 },
+      { season: 1921, tier: 'tier4', teamName: 'Alpha FC', pos: 4, points: 72 },
+    ]) as unknown as typeof component.recentSeasonRows;
+    showProfile();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelectorAll('[role="table"] [role="columnheader"]')).toHaveLength(7);
+    expect(root.querySelectorAll('[role="rowheader"]')).toHaveLength(2);
+    for (const layout of ['.recent-table', '.mobile-recent-list']) {
+      expect(root.querySelector(layout + ' a[href="/leagues/tier3"]')).not.toBeNull();
+      const buttons = root.querySelectorAll(layout + ' .report-trigger');
+      expect(Array.from(buttons, (b) => b.getAttribute('aria-label'))).toEqual([
+        'Flag issue for 2024',
+        'Flag issue for 1921',
+      ]);
+    }
+  });
+
+  it('links to the club deep stats route', () => {
+    showProfile();
+    const root: HTMLElement = fixture.nativeElement;
+    const links = Array.from(root.querySelectorAll('a'));
     const deepStatsLink = links.find((link) => link.textContent?.includes('Deep stats'));
 
     expect(deepStatsLink?.getAttribute('href')).toBe('/teams/alpha%20fc/deep-stats');
+  });
+
+  it('keeps uncovered intervals alongside the archive’s explicit gap explanation', () => {
+    component.club = (() => ({
+      history: {
+        absenceExplanations: [{ fromSeason: 2004, toSeason: 2005, reason: 'Recorded reason' }],
+      },
+      derived: {
+        observedNamePeriods: [
+          { name: 'Example', startSeason: 2000, endSeason: 2001 },
+          { name: 'Example', startSeason: 2007, endSeason: 2008 },
+        ],
+      },
+    })) as unknown as typeof component.club;
+    expect(component.gapRows()).toMatchObject([
+      { fromSeason: 2002, toSeason: 2003 },
+      { fromSeason: 2004, toSeason: 2005, reason: 'Recorded reason' },
+      { fromSeason: 2006, toSeason: 2006 },
+    ]);
   });
 
   it('labels identity periods ending in the latest tracked season as full seasons', () => {
@@ -182,9 +254,44 @@ describe('TeamOverview', () => {
     ).toBe('2024-2025/26');
   });
 
-  it('builds historical status copy from metadata sources', () => {
+  it('uses the supplied history for external successors and keeps archived links', () => {
+    component.relationshipRows = (() => [
+      {
+        relationship: 'successor',
+        direction: 'successor',
+        clubKey: 'outside fc',
+        relatedName: 'outside fc',
+        relatedClubId: null,
+        label: 'Outside F.C. was formed in 2010.',
+      },
+      {
+        relationship: 'merger',
+        direction: 'mergedInto',
+        clubKey: 'bravo fc',
+        relatedClubId: 'bravo fc',
+        relatedName: 'Bravo FC',
+      },
+    ]) as unknown as typeof component.relationshipRows;
+    showProfile();
+
+    const list = fixture.nativeElement.querySelector('.relationship-list');
+    expect(list.textContent).toContain('Outside F.C. was formed in 2010.');
+    expect(list.textContent).not.toContain('outside fc');
+    expect(list.textContent).not.toContain('Successor / successor');
+    expect(list.querySelectorAll('a')).toHaveLength(1);
+    expect(list.querySelector('a').textContent.trim()).toBe('Bravo FC');
+  });
+
+  it('does not present an unresolved relationship key as an exit reason', () => {
     component.statusLabel = (() => 'historical') as typeof component.statusLabel;
-    component.relationshipRows = (() => []) as unknown as typeof component.relationshipRows;
+    component.relationshipRows = (() => [
+      {
+        relationship: 'successor',
+        direction: 'successor',
+        relatedClubId: null,
+        relatedName: 'outside fc',
+      },
+    ]) as unknown as typeof component.relationshipRows;
     component.club = (() => ({
       clubId: 'example fc',
       canonicalName: 'Example FC',

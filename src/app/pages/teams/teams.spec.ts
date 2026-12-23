@@ -7,6 +7,7 @@ import {
   Router,
   provideRouter,
 } from '@angular/router';
+import { ClubMetadataStore } from '@app/store/club-metadata.store';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService, type DataLoadStatus } from '@app/store/services/hydrate-store-json';
 import { BehaviorSubject } from 'rxjs';
@@ -122,23 +123,100 @@ describe('Teams', () => {
   });
 
   it.each([
+    ['QPR', 'Queens Park Rangers'],
+    ['MK Dons', 'Milton Keynes Dons'],
     ['Man Utd', 'Manchester United'],
     ['man city', 'Manchester City'],
     ['Spurs', 'Tottenham Hotspur'],
+    ['Wolves', 'Wolverhampton Wanderers'],
+    ['gUnNeRs', 'Arsenal'],
   ])('finds %s by nickname without changing the displayed name', (q, expected) => {
     TestBed.inject(LeagueStore).hydrate({
       seasons: {
         2025: {
           tier1: [
+            { team: 'Queens Park Rangers' },
+            { team: 'Milton Keynes Dons' },
             { team: 'Manchester United' },
             { team: 'Manchester City' },
             { team: 'Tottenham Hotspur' },
+            { team: 'Wolverhampton Wanderers' },
+            { team: 'Arsenal' },
           ],
         },
       },
     });
     params.next(convertToParamMap({ q }));
     expect(component.matchingTeams().map((team) => team.name)).toEqual([expected]);
+  });
+
+  it('groups names by club, separates reused names, and honors status even outside the latest season', () => {
+    const metadata = TestBed.inject(ClubMetadataStore);
+    const record = (
+      canonicalName: string,
+      current: string,
+      aliases: string[],
+      seasonsSeen: number[]
+    ) => ({
+      canonicalName,
+      status: {
+        current,
+        trackedFromSeason: null,
+        trackedToSeason: null,
+        hasUnexplainedGaps: false,
+      },
+      derived: {
+        aliases,
+        observedNames: [],
+        observedNamePeriods: [],
+        source: 'test',
+        tiersSeen: [],
+        tierSeasons: [],
+        seasonsSeen,
+        totalSeasonsSeen: seasonsSeen.length,
+        firstSeenSeason: seasonsSeen[0],
+        lastSeenSeason: seasonsSeen.at(-1)!,
+      },
+    });
+    metadata.hydrate({
+      metadata: { schemaVersion: 1, generator: 'test', generatedAt: '', gitSha: '' },
+      clubs: {
+        a: record('AFC Example', 'active', ['Old Name', 'Example'], [1900, 1910]),
+        b: record('Example', 'merged', ['Example'], [2025]),
+      },
+    });
+    TestBed.inject(LeagueStore).hydrate(
+      {
+        seasons: {
+          1900: { tier1: [{ team: 'Old Name' }] },
+          1910: { tier2: [{ team: 'Example' }] },
+          2025: { tier3: [{ team: 'Example' }] },
+        },
+      },
+      (_, year) => (year === 2025 ? 'b' : 'a')
+    );
+    params.next(convertToParamMap({ q: 'Old Name' }));
+    expect(component.exportRows()).toMatchObject([
+      { name: 'AFC Example', status: 'active', totalSeasonsSeen: 2, primaryClubId: 'a' },
+    ]);
+    params.next(convertToParamMap({ q: 'Example', filter: 'historical' }));
+    expect(component.exportRows()).toMatchObject([
+      { name: 'Example', primaryClubId: 'b', status: 'merged' },
+    ]);
+    expect(component.teams()).toHaveLength(2);
+  });
+
+  it('keeps all choices for a shared name in a Home search', () => {
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: {
+        2025: { tier1: [{ team: 'Burton Albion' }, { team: 'West Bromwich Albion' }] },
+      },
+    });
+    params.next(convertToParamMap({ q: 'Albion' }));
+    expect(component.matchingTeams().map((team) => team.name)).toEqual([
+      'Burton Albion',
+      'West Bromwich Albion',
+    ]);
   });
 
   it('combines a linked name search with category and letter filters for display and export', () => {

@@ -1,9 +1,11 @@
 @if (mode() === 'trigger') {
 <button
+  #reportTrigger
   type="button"
   class="report-trigger"
+  [attr.aria-label]="context().season ? triggerLabel() + ' for ' + context().season : null"
   [class.report-trigger--link]="triggerStyle() === 'link'"
-  (click)="open()"
+  (click)="open(reportTrigger)"
 >
   {{ triggerLabel() }}
 </button>
@@ -12,6 +14,7 @@
 <section
   class="report-dialog"
   role="dialog"
+  tabindex="-1"
   aria-modal="true"
   aria-labelledby="data-report-title"
   cdkTrapFocus
@@ -47,7 +50,7 @@
       <span>Correct value or source</span>
       <input
         type="text"
-        placeholder="Optional: add the right value, source, or link if you have it."
+        placeholder="Optional value or link"
         [value]="form().source"
         (input)="updateField('source', $any($event.target).value)"
       />

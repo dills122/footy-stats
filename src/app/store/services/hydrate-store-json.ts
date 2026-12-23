@@ -7,6 +7,8 @@ import { ClubMetadataStore } from '../club-metadata.store';
 import { LeagueStore } from '../league.store';
 import type { ActiveDataInfo, InstalledDataBundle, SeasonsDocument } from './data-bundle.models';
 import { DataOverrideStorage } from './data-override-storage';
+import { isNewerRelease } from './data-release';
+import shippedData from './shipped-data.json';
 
 export type DataLoadStatus = 'idle' | 'loading' | 'loaded' | 'error';
 
@@ -81,7 +83,9 @@ export class DataLoaderService {
     let activateOverride: (() => void) | undefined;
     try {
       const override = await this.overrideStorage.read();
-      if (override) activateOverride = this.prepareOverride(override);
+      if (override && isNewerRelease(override.manifest, shippedData)) {
+        activateOverride = this.prepareOverride(override);
+      }
     } catch {
       // Restricted storage or a damaged local bundle must not block the shipped archive.
     }
@@ -95,7 +99,7 @@ export class DataLoaderService {
       lastValueFrom(this.http.get<ClubMetadataDocument>('assets/club-metadata.json')),
     ]);
 
-    this.prepareBundle(data, clubMetadata, this.buildShippedDataInfo(data, clubMetadata))();
+    this.prepareBundle(data, clubMetadata, { source: 'shipped', ...shippedData })();
   }
 
   private prepareOverride(bundle: InstalledDataBundle) {
@@ -121,20 +125,6 @@ export class DataLoaderService {
         this.clubMetadataStore.getClubIdForTeamSeason(teamName, season)
       );
       this.activeData.set(info);
-    };
-  }
-
-  private buildShippedDataInfo(
-    data: SeasonsDocument,
-    clubMetadata: ClubMetadataDocument
-  ): ActiveDataInfo {
-    const metadata = data.metadata ?? clubMetadata.metadata;
-
-    return {
-      source: 'shipped',
-      version: metadata.gitSha || metadata.generatedAt,
-      generatedAt: metadata.generatedAt,
-      gitSha: metadata.gitSha,
     };
   }
 
