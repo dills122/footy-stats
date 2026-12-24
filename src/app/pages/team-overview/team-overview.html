@@ -287,8 +287,7 @@
             }}}
           </strong>
           <span [class.suspension-note]="gap.isOfficialSuspension">
-            {{ gap.reason === 'official-competition-paused' ? 'League suspended during the war' :
-            gap.reason }}
+            {{ gapReasonLabel(gap.reason) }}
           </span>
         </div>
         }
@@ -369,7 +368,9 @@
             </a>
             / {{ ordinal(entry.pos) }}
           </span>
-          <span>{{ entry.won }}-{{ entry.drawn }}-{{ entry.lost }} / {{ entry.points }} pts</span>
+          <span>
+            {{ entry.won }}-{{ entry.drawn }}-{{ entry.lost }} / {{ formatPoints(entry.points) }}
+          </span>
         </div>
         <app-data-issue-report-dialog
           triggerLabel="Flag issue"

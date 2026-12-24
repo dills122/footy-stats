@@ -1,15 +1,20 @@
+import { MatSelect } from '@angular/material/select';
 import { By } from '@angular/platform-browser';
+import { ViewportScroller } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   ActivatedRoute,
   convertToParamMap,
+  Navigation,
+  NavigationEnd,
   ParamMap,
   provideRouter,
   Router,
+  Scroll,
 } from '@angular/router';
 import { LeagueStore } from '@app/store/league.store';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { RivalryComparison } from './rivalry-comparison';
 
 jest.mock('echarts/charts', () => ({ LineChart: {} }));
@@ -93,6 +98,18 @@ describe('RivalryComparison', () => {
     );
   });
 
+  it('formats a single point in the shared season rows', () => {
+    store.hydrate({
+      seasons: { 2022: { tier1: [row('Arsenal', 1, 2), row('Tottenham Hotspur', 2, 1)] } },
+    });
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const entries = Array.from(element.querySelectorAll('.comparison-row small'), (cell) =>
+      cell.textContent?.trim()
+    );
+    expect(entries).toEqual([expect.stringMatching(/2 pts$/), expect.stringMatching(/1 pt$/)]);
+  });
+
   it('builds relative standing, same-division points gap, and tier path charts', () => {
     expect(component.chartRows().map((row) => row.season)).toEqual([2020, 2021, 2022]);
     expect(component.relativeStandingChartOptions()).toMatchObject({
@@ -164,7 +181,7 @@ describe('RivalryComparison', () => {
     expect(navigate).toHaveBeenCalledWith(
       [],
       expect.objectContaining({
-        queryParams: { first: 'Arsenal', second: 'Missing' },
+        queryParams: { first: 'Arsenal', second: 'Missing', chart: null, season: null },
       })
     );
     params.next(convertToParamMap({ first: 'Arsenal', second: 'Missing' }));
@@ -172,12 +189,13 @@ describe('RivalryComparison', () => {
     expect(navigate).toHaveBeenLastCalledWith(
       [],
       expect.objectContaining({
-        queryParams: { first: 'Arsenal', second: 'Tottenham Hotspur' },
+        queryParams: { first: 'Arsenal', second: 'Tottenham Hotspur', chart: null, season: null },
       })
     );
   });
 
   it('reports the selected leader and margin for keyboard and chart selections', () => {
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const element: HTMLElement = fixture.nativeElement;
     const readings = element.querySelectorAll('app-season-readout p');
     expect(readings[0].textContent).toContain(
@@ -189,9 +207,8 @@ describe('RivalryComparison', () => {
     expect(readings[2].textContent).toContain(
       '2022/23 · Arsenal (Premier League) · Tottenham Hotspur (Premier League)'
     );
-    const select = element.querySelector<HTMLSelectElement>('app-season-readout select')!;
-    select.selectedIndex = 1;
-    select.dispatchEvent(new Event('change'));
+    const select: MatSelect = fixture.debugElement.query(By.directive(MatSelect)).componentInstance;
+    select.options.get(1)!.select();
     fixture.detectChanges();
     expect(readings[0].textContent).toContain('2021/22 · Tottenham Hotspur finished above Arsenal');
     expect(readings[0].textContent).toContain('Weighted gap -98');
@@ -203,13 +220,13 @@ describe('RivalryComparison', () => {
     expect(on).toHaveBeenCalledWith('updateAxisPointer', expect.any(Function));
     on.mock.calls[0][1]({ axesInfo: [{ axisDim: 'x', value: 0 }] });
     fixture.detectChanges();
-    expect(select.value).toBe('2020');
+    expect(select.triggerValue).toBe('2020');
     expect(readings[0].textContent).toContain(
       '2020/21 · Arsenal finished 1 place above Tottenham Hotspur'
     );
     expect(dispatchAction).not.toHaveBeenCalled();
-    select.selectedIndex = 2;
-    select.dispatchEvent(new Event('change'));
+    expect(navigate).toHaveBeenCalledTimes(1);
+    select.options.get(2)!.select();
     fixture.detectChanges();
     expect(dispatchAction).toHaveBeenCalledWith({
       type: 'updateAxisPointer',
@@ -217,6 +234,102 @@ describe('RivalryComparison', () => {
       dataIndex: 2,
     });
     expect(readings[0].textContent).toContain('2022/23 · Tottenham Hotspur');
+  });
+
+  it.each([
+    ['standing', 0],
+    ['points', 1],
+    ['tier', 2],
+  ] as const)('shares and restores only the %s season', async (chart, index) => {
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const selectors = fixture.debugElement.queryAll(By.directive(MatSelect));
+    const select: MatSelect = selectors[index].componentInstance;
+    select.options.first.select();
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: { chart, season: 2020 },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      })
+    );
+
+    params.next(
+      convertToParamMap({ first: 'Arsenal', second: 'Tottenham Hotspur', chart, season: '2020' })
+    );
+    const linked = TestBed.createComponent(RivalryComparison);
+    linked.detectChanges();
+    await linked.whenStable();
+    linked.detectChanges();
+    const linkedElement: HTMLElement = linked.nativeElement;
+    const seasons = () =>
+      Array.from(linkedElement.querySelectorAll('app-season-readout mat-select'), (el) =>
+        el.textContent?.trim()
+      );
+    expect(seasons()).toEqual(Array.from(selectors, (_, i) => (i === index ? '2020' : '2022')));
+    params.next(convertToParamMap({}));
+    linked.detectChanges();
+    expect(seasons()).toEqual(['2022', '2022', '2022']);
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['unknown', '2020'],
+    ['standing', '2.020e3'],
+    ['points', '2021'],
+    ['tier', '1891'],
+  ])('ignores an invalid or unavailable %s season %s', (chart, season) => {
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    params.next(convertToParamMap({ chart, season }));
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(
+      Array.from(element.querySelectorAll('app-season-readout mat-select'), (el) =>
+        el.textContent?.trim()
+      )
+    ).toEqual(['2022', '2022', '2022']);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('links a preview only when opening its season data and focuses the matching row', async () => {
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const on = jest.fn();
+    fixture.debugElement
+      .queryAll(By.css('.rivalry-chart'))[1]
+      .triggerEventHandler('chartInit', { on });
+    on.mock.calls[0][1]({ axesInfo: [{ axisDim: 'x', value: 0 }] });
+    fixture.detectChanges();
+    expect(navigate).not.toHaveBeenCalled();
+    const element: HTMLElement = fixture.nativeElement;
+    const row = element.querySelector<HTMLElement>('[data-season="2020"]')!;
+    row.scrollIntoView = jest.fn();
+    const open = element.querySelectorAll<HTMLButtonElement>('app-season-readout button')[1];
+    open.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(row);
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ queryParams: { chart: 'points', season: 2020 } })
+    );
+    const router = TestBed.inject(Router);
+    const viewport = TestBed.inject(ViewportScroller);
+    const restore = jest.spyOn(viewport, 'scrollToPosition').mockImplementation(() => {});
+    jest.spyOn(router, 'lastSuccessfulNavigation', 'get').mockReturnValue({
+      id: 1,
+      extras: navigate.mock.calls[0][1],
+    } as Navigation);
+    const center = jest.spyOn(row, 'scrollIntoView').mockClear();
+    const events = router.events as Subject<Scroll>;
+    events.next(new Scroll(new NavigationEnd(1, '/', '/'), null, null));
+    await Promise.resolve();
+    expect(restore).toHaveBeenCalledWith(viewport.getScrollPosition(), { behavior: 'instant' });
+    expect(center).toHaveBeenCalledWith({ block: 'center' });
+
+    params.next(convertToParamMap({ chart: 'points', season: '2020' }));
+    fixture.detectChanges();
+    open.click();
+    fixture.detectChanges();
+    expect(navigate).toHaveBeenCalledTimes(1);
   });
 
   it('uses the archived club identity and recorded rank even when the runner-up has more points', () => {
@@ -352,6 +465,8 @@ describe('RivalryComparison', () => {
   });
 
   it('writes club names to the URL and restores differently linked pairs', () => {
+    params.next(convertToParamMap({ chart: 'points', season: '2020' }));
+    fixture.detectChanges();
     const charlie = store.getTeams().find((team) => team.name === 'Charlie City')!;
     const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
@@ -359,7 +474,7 @@ describe('RivalryComparison', () => {
     expect(navigate).toHaveBeenCalledWith(
       [],
       expect.objectContaining({
-        queryParams: { first: 'Arsenal', second: 'Charlie City' },
+        queryParams: { first: 'Arsenal', second: 'Charlie City', chart: null, season: null },
         queryParamsHandling: 'merge',
       })
     );

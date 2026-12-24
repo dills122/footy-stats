@@ -11,7 +11,7 @@
         #
       </th>
       <td mat-cell *matCellDef="let element" class="cell position-col app-data-cell">
-        <span class="rank" [class.rank-top]="element.pos <= 4">{{ element.pos }}</span>
+        <span class="rank">{{ element.pos }}</span>
       </td>
     </ng-container>
 
@@ -147,7 +147,6 @@
       mat-row
       *matRowDef="let row; columns: displayedColumns; let i = dataIndex"
       class="app-data-row"
-      [class.row-top]="row.pos <= 4"
       [style.--row-index]="i"
     ></tr>
     <tr

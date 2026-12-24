@@ -16,7 +16,6 @@
   --league-table-sticky-head-bg: var(--app-table-head);
   --league-table-sticky-row-bg: var(--app-table-row);
   --league-table-sticky-row-alt-bg: var(--app-table-row-alt);
-  --league-table-sticky-row-top-bg: var(--app-table-row-top);
 }
 
 .footy-table {
@@ -71,10 +70,6 @@
   background: var(--league-table-sticky-head-bg);
 }
 
-.row-top .cell {
-  background: rgba(245, 158, 11, 0.08);
-}
-
 .app-data-row {
   animation: table-row-reveal 260ms ease-out both;
   animation-delay: calc(var(--row-index, 0) * 18ms);
@@ -83,19 +78,6 @@
 /* Every club has a standings row and a disclosure row. */
 .app-data-row:nth-child(4n + 3) .app-data-cell {
   background: var(--league-table-sticky-row-alt-bg);
-}
-
-.row-top .position-col,
-.row-top .team-col {
-  background: var(--league-table-sticky-row-top-bg);
-}
-
-.row-top .cell:first-child {
-  box-shadow: inset 3px 0 0 rgba(245, 158, 11, 0.54);
-}
-
-.row-top .team-col {
-  box-shadow: 1px 0 0 rgba(148, 163, 184, 0.16);
 }
 
 .center {
@@ -141,18 +123,9 @@
   height: 26px;
   display: inline-grid;
   place-items: center;
-  border-radius: 6px;
   font-weight: 700;
   font-size: 13px;
   color: var(--app-text-subtle);
-  border: 1px solid transparent;
-  background: transparent;
-}
-
-.rank-top {
-  color: var(--app-accent-hover);
-  border-color: rgba(245, 158, 11, 0.42);
-  background: rgba(245, 158, 11, 0.12);
 }
 
 .mat-column-details,
@@ -392,8 +365,6 @@
   .rank {
     width: auto;
     height: auto;
-    border: 0;
-    background: transparent;
     color: #000000;
     font-size: inherit;
   }

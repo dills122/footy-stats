@@ -24,20 +24,26 @@
       }
     </nav>
 
-    <label class="theme-switcher">
-      <span class="theme-swatch" aria-hidden="true"></span>
-      <span class="theme-switcher-label">Theme</span>
-      <select
-        class="theme-select"
-        aria-label="Colour theme"
-        [ngModel]="themeService.activeTheme()"
-        (ngModelChange)="themeService.setTheme($event)"
-      >
-        @for (theme of themeService.themes; track theme.id) {
-        <option [value]="theme.id">{{ theme.label }}</option>
-        }
-      </select>
-    </label>
+    <mat-select
+      #themeSelect
+      class="theme-switcher"
+      aria-label="Colour theme"
+      panelWidth="184px"
+      [value]="themeService.activeTheme()"
+      (selectionChange)="themeService.setTheme($event.value)"
+    >
+      <mat-select-trigger>
+        <span class="theme-swatch" aria-hidden="true"></span>
+        <span class="theme-switcher-label">Theme</span>
+        {{ themeSelect.triggerValue }}
+      </mat-select-trigger>
+      @for (theme of themeService.themes; track theme.id) {
+      <mat-option [value]="theme.id">
+        <span class="theme-swatch" [attr.data-swatch]="theme.id" aria-hidden="true"></span>
+        {{ theme.label }}
+      </mat-option>
+      }
+    </mat-select>
 
     <button
       type="button"

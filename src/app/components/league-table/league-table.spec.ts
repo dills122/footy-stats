@@ -188,7 +188,9 @@ describe('LeagueTable', () => {
     ];
 
     fixture.detectChanges();
-    fixture.nativeElement.querySelector('.report-trigger').click();
+    const trigger: HTMLButtonElement = fixture.nativeElement.querySelector('.report-trigger');
+    trigger.scrollIntoView = jest.fn();
+    trigger.click();
     fixture.detectChanges();
 
     expect(openSpy).toHaveBeenCalledWith({

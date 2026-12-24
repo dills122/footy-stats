@@ -19,6 +19,7 @@ import { DataExportMenu } from '@app/components/data-export-menu/data-export-men
 import { ClubMetadataStore } from '@app/store/club-metadata.store';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
+import { formatPoints } from '@app/utils/format-points';
 import { buildTeamDeepStatsData } from '@app/utils/team-deep-stats';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
 
@@ -41,6 +42,7 @@ echarts.use([
   styleUrl: './team-deep-stats.scss',
 })
 export class TeamDeepStats {
+  protected readonly formatPoints = formatPoints;
   private themeService = inject(ThemeService);
   private route = inject(ActivatedRoute);
   private clubMetadataStore = inject(ClubMetadataStore);

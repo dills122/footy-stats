@@ -104,7 +104,9 @@
         chartName="Relative standing"
         [readings]="standingReadings()"
         [rows]="seasonRows"
-        (openRows)="showAllSeasons.set(true)"
+        [selectedSeason]="selectedSeason('standing')"
+        (seasonChange)="selectSeason('standing', $event)"
+        (openRows)="selectSeason('standing', $event, true)"
       />
       } @else {
       <div class="empty-state">All shared seasons were in parallel divisions.</div>
@@ -135,7 +137,9 @@
         chartName="Same-division points gap"
         [readings]="pointsReadings()"
         [rows]="seasonRows"
-        (openRows)="showAllSeasons.set(true)"
+        [selectedSeason]="selectedSeason('points')"
+        (seasonChange)="selectSeason('points', $event)"
+        (openRows)="selectSeason('points', $event, true)"
       />
       } @else {
       <div class="empty-state">No shared league table in the archive.</div>
@@ -161,7 +165,9 @@
         chartName="Tier path comparison"
         [readings]="tierReadings()"
         [rows]="seasonRows"
-        (openRows)="showAllSeasons.set(true)"
+        [selectedSeason]="selectedSeason('tier')"
+        (seasonChange)="selectSeason('tier', $event)"
+        (openRows)="selectSeason('tier', $event, true)"
       />
     </section>
   </section>
@@ -226,8 +232,8 @@
               >
                 {{ entry.tierLabel }}
               </a>
-              } @else { {{ entry.tierLabel }} } / {{ ordinal(entry.position) }} / {{ entry.points }}
-              pts
+              } @else { {{ entry.tierLabel }} } / {{ ordinal(entry.position) }} / {{
+              formatPoints(entry.points) }}
             </small>
           </span>
           }

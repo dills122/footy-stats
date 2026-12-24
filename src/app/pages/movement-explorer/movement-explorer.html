@@ -75,8 +75,15 @@
         <span role="status">{{ selectedTeamIds().length }}/{{ maxSelectedTeams }} selected</span>
       </div>
       <div class="quick-pick-block">
-        <div class="quick-pick-shell">
+        <div
+          class="quick-pick-shell"
+          role="group"
+          aria-label="Club groups"
+          tabindex="-1"
+          (keydown.escape)="closeQuickPickMenu(); quickPickTrigger.focus()"
+        >
           <button
+            #quickPickTrigger
             type="button"
             class="quick-pick-trigger"
             (click)="toggleQuickPickMenu()"
@@ -88,19 +95,17 @@
                 {{ activeClubQuickPickGroup()?.label ?? 'Quick picks' }}
               </span>
             </span>
-            <span class="quick-pick-trigger-icon" aria-hidden="true">
-              {{ quickPickMenuOpen() ? '-' : '+' }}
-            </span>
+            <span class="app-menu-caret" aria-hidden="true"></span>
           </button>
 
           @if (quickPickMenuOpen()) {
-          <div class="quick-pick-popover app-panel">
+          <div class="quick-pick-popover app-menu-surface">
             <div class="quick-pick-tabs">
               @for (group of clubQuickPickGroups(); track group.id) {
               <button
                 type="button"
                 class="quick-pick-tab"
-                [class.is-active]="activeClubQuickPick() === group.id"
+                [attr.aria-pressed]="activeClubQuickPick() === group.id"
                 (click)="setActiveClubQuickPick(group.id)"
               >
                 {{ group.label }}

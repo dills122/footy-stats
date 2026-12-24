@@ -342,7 +342,8 @@
           <a routerLink="/tables" [queryParams]="{season: row.season, tier: row.tier}">
             {{ seasonLabel(row.season, row.tier) }}
           </a>
-          · {{ row.lastName }} ({{ row.lastPoints }} pts) · {{ row.fullTableSpread }}-point spread
+          · {{ row.lastName }} ({{ formatPoints(row.lastPoints) }}) · {{ row.fullTableSpread
+          }}-point spread
         </li>
         }
       </ul>
@@ -377,7 +378,9 @@
             <td>{{ row.midTableGap }}</td>
             <td>
               {{ row.fullTableSpread }} @if (row.lastPlayed === 0) {
-              <small>{{ row.lastName }} ({{ row.lastPoints }} pts, 0 games recorded)</small>
+              <small>
+                {{ row.lastName }} ({{ formatPoints(row.lastPoints) }}, 0 games recorded)
+              </small>
               }
             </td>
           </tr>

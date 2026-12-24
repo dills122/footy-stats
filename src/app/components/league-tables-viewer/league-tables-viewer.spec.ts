@@ -337,12 +337,30 @@ describe('LeagueTablesViewer', () => {
         row.querySelector('.team-col')?.textContent?.trim(),
       ])
     ).toEqual(expected);
-    expect(displayed[3].classList.contains('row-top')).toBe(false);
     expect(element.querySelector('.facts dd')?.textContent?.trim()).toBe('Swindon Town');
     expect(component.exportRows().map((row) => [row['position'], row['teamName']])).toEqual(
       expected
     );
     expect(store.getFullTable(2019, 'tier4').map((row) => row.pos)).toEqual([2, 1, 2, 5]);
+  });
+
+  it('keeps rank styling neutral when a club outside the top four wins promotion', () => {
+    const rows = [
+      tableRow('Cheltenham Town', 4),
+      { ...tableRow('Northampton Town', 7), wasPromoted: true },
+    ];
+    store.hydrate({ seasons: { 2019: { tier4: rows } } });
+    fixture.detectChanges();
+
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('.row-top, .rank-top')).toBeNull();
+    expect(
+      Array.from(element.querySelectorAll('.rank'), (rank) => rank.textContent?.trim())
+    ).toEqual(['4', '7']);
+    expect(element.querySelector('.fact--movement dt')?.textContent).toContain('Promoted');
+    expect(element.querySelector('.fact--movement .chip')?.textContent?.trim()).toBe(
+      'Northampton Town'
+    );
   });
 
   it('distinguishes absent and zero goal differences and exports archived outcomes', () => {

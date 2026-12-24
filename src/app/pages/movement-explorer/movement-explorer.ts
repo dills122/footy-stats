@@ -31,6 +31,7 @@ import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
+import { injectSeasonNavigation } from '@app/components/season-readout/season-navigation';
 import { SeasonReadout } from '@app/components/season-readout/season-readout';
 import { ArchiveLoadState } from '@app/components/archive-load-state/archive-load-state';
 import { DataExportMenu } from '@app/components/data-export-menu/data-export-menu';
@@ -478,7 +479,8 @@ export class MovementExplorer {
   isCompactViewport = signal<boolean>(this.readIsCompactViewport());
   protected readonly selectedSeason = linkedSignal(() => this.selectedRange().at(-1) ?? null);
   private lastRouteQuery?: ParamMap;
-  private pushHistory = false;
+  private readonly seasonNavigation = injectSeasonNavigation();
+  private pushHistory: 'mode' | 'season' | null = null;
   private lastSyncedQueryState = '';
   private hasAppliedInitialUrlState = signal<boolean>(false);
   private queryParamMapSignal = toSignal(this.route.queryParamMap, {
@@ -1084,7 +1086,7 @@ export class MovementExplorer {
 
       const nextQueryState = JSON.stringify(nextQuery);
       const push = this.pushHistory;
-      this.pushHistory = false;
+      this.pushHistory = null;
       if (nextQueryState === this.lastSyncedQueryState) {
         return;
       }
@@ -1096,6 +1098,7 @@ export class MovementExplorer {
           queryParams: nextQuery,
           queryParamsHandling: 'merge',
           replaceUrl: !push,
+          info: push === 'season' ? this.seasonNavigation : undefined,
         });
       };
       if (push) return navigate();
@@ -1215,13 +1218,13 @@ export class MovementExplorer {
 
   setChartDetailMode(mode: ChartDetailMode) {
     if (mode === this.chartDetailMode()) return;
-    this.pushHistory = true;
+    this.pushHistory = 'mode';
     this.chartDetailMode.set(mode);
   }
 
   protected selectSeason(season: number) {
     if (season === this.selectedSeason()) return;
-    this.pushHistory = true;
+    this.pushHistory = 'season';
     this.selectedSeason.set(season);
   }
 
