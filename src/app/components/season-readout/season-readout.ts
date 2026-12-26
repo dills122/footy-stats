@@ -8,6 +8,7 @@ import {
   linkedSignal,
   output,
 } from '@angular/core';
+import { DismissOverlay } from '@app/directives/dismiss-overlay';
 import { MatSelectModule } from '@angular/material/select';
 import { formatSeason } from '@app/utils/format-season';
 import type { ECharts } from 'echarts/core';
@@ -20,13 +21,14 @@ interface SeasonReading {
 
 @Component({
   selector: 'app-season-readout',
-  imports: [MatSelectModule],
+  imports: [DismissOverlay, MatSelectModule],
   template: `
     @if (reading(); as current) {
       <div>
         <span class="season-control">
           Season
           <mat-select
+            appDismissOverlay
             [aria-label]="chartName() + ' season'"
             [value]="index()"
             panelWidth="120px"

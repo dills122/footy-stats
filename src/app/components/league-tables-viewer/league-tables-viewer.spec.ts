@@ -93,6 +93,39 @@ describe('LeagueTablesViewer', () => {
     expect(component).toBeTruthy();
   });
 
+  it.each([
+    [
+      '1981',
+      'tier6-southern-midland',
+      'Southern Football League Midland Division',
+      'Southern Football League Southern Division',
+    ],
+    ['2025', 'tier6', 'National League North', 'National League South'],
+  ])(
+    'keeps the full division names in the %s competition control',
+    async (season, tier, selected, other) => {
+      store.hydrateTables(
+        readArchiveTables(JSON.parse(readFileSync('src/assets/seasons.json', 'utf8')))
+      );
+      queryParamMap$.next(convertToParamMap({ season, tier }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const element: HTMLElement = fixture.nativeElement;
+      const competition = element.querySelectorAll('mat-select')[1];
+      expect(competition.textContent?.trim()).toBe(selected);
+      competition.querySelector<HTMLElement>('.mat-mdc-select-trigger')!.click();
+      fixture.detectChanges();
+
+      const overlay = TestBed.inject(OverlayContainer).getContainerElement();
+      const options = Array.from(overlay.querySelectorAll('.app-competition-options mat-option'));
+      expect(options.map((option) => option.textContent?.trim())).toEqual(
+        expect.arrayContaining([selected, other])
+      );
+    }
+  );
+
   it('renders a stable table result shell before archive data hydrates', () => {
     const element: HTMLElement = fixture.nativeElement;
 

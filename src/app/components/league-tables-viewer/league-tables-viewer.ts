@@ -3,6 +3,7 @@ import { isCompetitionKey } from '@app/utils/competition-level';
 import { CommonModule } from '@angular/common';
 import { Component, computed, effect, inject, OnDestroy, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { DismissOverlay } from '@app/directives/dismiss-overlay';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
@@ -68,6 +69,7 @@ const TABLE_DATA_NOTICES: TableDataNoticeDefinition[] = [
   templateUrl: './league-tables-viewer.html',
   styleUrl: './league-tables-viewer.scss',
   imports: [
+    DismissOverlay,
     MatFormFieldModule,
     MatSelectModule,
     RouterLink,

@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, output } from '@angular/core';
+import { DismissOverlay } from '@app/directives/dismiss-overlay';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { DataIssueReportDialogService } from '@app/components/data-issue-report-dialog/data-issue-report-dialog.service';
@@ -28,7 +29,7 @@ const EXPORT_OPTIONS: readonly ExportOption[] = [
 
 @Component({
   selector: 'app-data-export-menu',
-  imports: [MatIconModule, MatMenuModule],
+  imports: [DismissOverlay, MatIconModule, MatMenuModule],
   templateUrl: './data-export-menu.html',
   styleUrl: './data-export-menu.scss',
 })
