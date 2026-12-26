@@ -2,6 +2,7 @@
 <button
   type="button"
   class="export-menu-trigger"
+  appDismissOverlay
   [matMenuTriggerFor]="actionsMenu"
   [disabled]="!hasExportData() && !reportContext() && !showPrint()"
 >

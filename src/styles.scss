@@ -343,6 +343,18 @@ h3 {
     max-height: min(276px, 45dvh);
   }
 
+  // Fit the regional divisions when space permits. Leave a scroll cue on short screens.
+  > div[role].mat-mdc-select-panel.app-competition-options {
+    max-height: min(30rem, 62dvh);
+    background-image:
+      linear-gradient(var(--app-menu-bg), var(--app-menu-bg)),
+      linear-gradient(transparent, color-mix(in srgb, var(--app-text-strong) 18%, transparent));
+    background-position: bottom;
+    background-repeat: no-repeat;
+    background-size: 100% 12px;
+    background-attachment: local, scroll;
+  }
+
   .mat-mdc-menu-content {
     padding: 0;
   }

@@ -6,9 +6,9 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { MatMenuModule } from '@angular/material/menu';
+import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { APP_THEME_STORAGE_KEY } from '../../services/theme.service';
 import { MainToolbar } from './main-toolbar';
 
@@ -67,6 +67,28 @@ describe('MainToolbar', () => {
 
     expect(trigger).toBeTruthy();
     expect(trigger?.getAttribute('aria-label')).toBe('Open site navigation');
+  });
+
+  it('closes the persistent toolbar overlays when the route changes', async () => {
+    renderToolbar();
+    const router = TestBed.inject(Router);
+    const picker: MatSelect = fixture.debugElement.query(By.directive(MatSelect)).componentInstance;
+    const menu = fixture.debugElement
+      .query(By.directive(MatMenuTrigger))
+      .injector.get(MatMenuTrigger);
+
+    picker.open();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(picker.panelOpen).toBe(true);
+    await router.navigateByUrl('/?page=1');
+    expect(picker.panelOpen).toBe(false);
+
+    menu.openMenu();
+    fixture.detectChanges();
+    expect(menu.menuOpen).toBe(true);
+    await router.navigateByUrl('/');
+    expect(menu.menuOpen).toBe(false);
   });
 
   it('provides the three named colour themes in an accessible selector', async () => {

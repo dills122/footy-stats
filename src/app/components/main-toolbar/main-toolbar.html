@@ -25,6 +25,7 @@
     </nav>
 
     <mat-select
+      appDismissOverlay
       #themeSelect
       class="theme-switcher"
       aria-label="Colour theme"
@@ -49,6 +50,7 @@
       type="button"
       class="mobile-menu-trigger"
       mat-icon-button
+      appDismissOverlay
       [matMenuTriggerFor]="mobileNavMenu"
       aria-label="Open site navigation"
     >

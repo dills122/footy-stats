@@ -31,6 +31,11 @@
         (clubSelected)="selectSecondClub($event)"
       />
     </div>
+    @if (hasHistoricalNames()) {
+    <p class="chart-note">
+      Season summaries and table rows use the club name recorded for each season.
+    </p>
+    }
   </section>
 
   @if (selectedTeams().first && selectedTeams().second) {
@@ -86,8 +91,8 @@
       </div>
       @if (scorecard().parallel < scorecard().sharedSeasons) {
       <p class="chart-note">
-        Positive means {{ selectedTeams().first!.name }} finished higher. Negative means {{
-        selectedTeams().second!.name }} finished higher. Each league place counts as one, with 100
+        Positive means {{ selectedTeams().first!.label }} finished higher. Negative means {{
+        selectedTeams().second!.label }} finished higher. Each league place counts as one, with 100
         added per tier of difference.
       </p>
       <div
@@ -120,8 +125,8 @@
       </div>
       @if (sameTableChartRows().length) {
       <p class="chart-note">
-        Positive means {{ selectedTeams().first!.name }} earned more points. Negative means {{
-        selectedTeams().second!.name }} earned more. Zero means equal points.
+        Positive means {{ selectedTeams().first!.label }} earned more points. Negative means {{
+        selectedTeams().second!.label }} earned more. Zero means equal points.
       </p>
       <div
         echarts
@@ -198,8 +203,8 @@
       >
         <div class="comparison-row comparison-head" role="row">
           <span role="columnheader">Season</span>
-          <span role="columnheader">{{ selectedTeams().first!.name }}</span>
-          <span role="columnheader">{{ selectedTeams().second!.name }}</span>
+          <span role="columnheader">{{ selectedTeams().first!.label }}</span>
+          <span role="columnheader">{{ selectedTeams().second!.label }}</span>
           <span role="columnheader">Leader</span>
         </div>
         @for (row of showAllSeasons() ? comparisonRows() : recentRows(); track row.season) {

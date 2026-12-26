@@ -174,7 +174,16 @@ export class RivalryComparison {
       this.clubMetadata.getAllClubMetadata()
     )
   );
-  teams = computed(() => this.clubIndex().options);
+  teams = computed(() => {
+    const { options, byId, optionById } = this.clubIndex();
+    const metadata = this.clubMetadata.getAllClubMetadata();
+    return options.map((team) => {
+      const canonicalName =
+        metadata[team.clubIds[0]]?.canonicalName ?? optionById.get(byId.get(team.id)!)!.name;
+      const label = team.name === canonicalName ? team.name : `${team.name} (${canonicalName})`;
+      return { ...team, canonicalName, label };
+    });
+  });
   availablePresets = computed(() =>
     this.rivalryPresets
       .map((preset) => ({
@@ -312,6 +321,12 @@ export class RivalryComparison {
     };
   });
   recentRows = computed(() => this.comparisonRows().slice(0, 16));
+  protected readonly hasHistoricalNames = computed(() => {
+    const { first, second } = this.selectedTeams();
+    return this.comparisonRows().some(
+      (row) => row.first.teamName !== first?.label || row.second.teamName !== second?.label
+    );
+  });
   chartRows = computed(() =>
     this.comparisonRows()
       .slice()
@@ -393,12 +408,12 @@ export class RivalryComparison {
       yAxisFormatter: (value) => `Tier ${value}`,
       series: [
         {
-          name: selected.first?.name ?? 'First club',
+          name: selected.first?.canonicalName ?? 'First club',
           data: rows.map((row) => row.first.level),
           color: this.themeService.chartPalette().primary,
         },
         {
-          name: selected.second?.name ?? 'Second club',
+          name: selected.second?.canonicalName ?? 'Second club',
           data: rows.map((row) => row.second.level),
           color: this.themeService.chartPalette().secondary,
         },

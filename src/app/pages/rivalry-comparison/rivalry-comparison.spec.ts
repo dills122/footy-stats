@@ -98,6 +98,103 @@ describe('RivalryComparison', () => {
     );
   });
 
+  async function openPicker(index: number, query?: string) {
+    const root: HTMLElement = fixture.nativeElement;
+    const input = root.querySelectorAll<HTMLInputElement>('app-club-picker input')[index];
+    input.focus();
+    if (query !== undefined) {
+      input.value = query;
+      input.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return input;
+  }
+
+  it.each([0, 1])('keeps the linked season on Enter in unedited club field %i', async (index) => {
+    params.next(
+      convertToParamMap({
+        first: 'Arsenal',
+        second: 'Tottenham Hotspur',
+        chart: 'points',
+        season: '2020',
+      })
+    );
+    fixture.detectChanges();
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const root: HTMLElement = fixture.nativeElement;
+    const input = await openPicker(index);
+    const selected = input.value;
+    const active = document.getElementById(input.getAttribute('aria-activedescendant')!);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13 }));
+    fixture.detectChanges();
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(active?.textContent?.trim()).toBe(selected);
+    expect(input.value).toBe(selected);
+    expect(root.querySelectorAll('app-season-readout mat-select')[1].textContent).toContain('2020');
+  });
+
+  it('accepts a different club after arrow navigation', async () => {
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const input = await openPicker(0);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 40 }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13 }));
+    fixture.detectChanges();
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: {
+          first: 'Aberdare Athletic',
+          second: 'Tottenham Hotspur',
+          chart: null,
+          season: null,
+        },
+      })
+    );
+  });
+
+  it.each([
+    ['Escape', 27],
+    ['Tab', 9],
+  ] as const)('discards an unfinished search on %s', async (key, keyCode) => {
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const input = await openPicker(0, 'Aber');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode, bubbles: true }));
+    fixture.detectChanges();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(input.value).toBe('Arsenal');
+  });
+
+  it('labels a historical name while preserving its URL and the names in season results', async () => {
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const root: HTMLElement = fixture.nativeElement;
+    const input = await openPicker(0, 'Woolwich');
+    const option = document.querySelector('.app-club-options [role="option"]');
+    expect(option?.textContent?.trim()).toBe('Woolwich Arsenal (Arsenal)');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13 }));
+    fixture.detectChanges();
+    const pair = { first: 'Woolwich Arsenal', second: 'Tottenham Hotspur' };
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ queryParams: { ...pair, chart: null, season: null } })
+    );
+
+    params.next(convertToParamMap(pair));
+    fixture.detectChanges();
+    expect(input.value).toBe(pair.first);
+    expect(root.textContent).toContain('name recorded for each season');
+    expect(root.querySelector('.chart-grid')?.textContent).toContain('Woolwich Arsenal (Arsenal)');
+    expect(component.tierPathChartOptions()).toMatchObject({
+      series: [{ name: 'Arsenal' }, { name: pair.second }],
+    });
+    expect(root.querySelector('app-season-readout p')?.textContent).toContain('above Arsenal');
+    expect(root.querySelector('[data-season="2022"] .app-club-link')?.textContent?.trim()).toBe(
+      'Arsenal'
+    );
+  });
+
   it('formats a single point in the shared season rows', () => {
     store.hydrate({
       seasons: { 2022: { tier1: [row('Arsenal', 1, 2), row('Tottenham Hotspur', 2, 1)] } },
@@ -494,7 +591,13 @@ describe('RivalryComparison', () => {
 function rivalryFixture() {
   return {
     seasons: {
-      1910: { tier1: [row('Woolwich Arsenal', 2, 40), row('Birmingham', 3, 38)] },
+      1910: {
+        tier1: [
+          row('Aberdare Athletic', 1, 42),
+          row('Woolwich Arsenal', 2, 40),
+          row('Birmingham', 3, 38),
+        ],
+      },
       1950: { tier1: [row('Birmingham City', 5, 40)] },
       2020: {
         tier1: [row('Arsenal', 1, 82), row('Tottenham Hotspur', 2, 80)],

@@ -51,11 +51,11 @@
 }
 
 .record-tools {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 12px;
   align-items: flex-start;
-  max-width: 760px;
+  max-width: 720px;
   min-width: 0;
 }
 
@@ -102,13 +102,18 @@
 }
 
 .field {
-  width: min(100%, 280px);
+  width: 100%;
   --mat-form-field-filled-active-indicator-height: 0;
   --mat-form-field-filled-focus-active-indicator-height: 0;
 }
 
+:host ::ng-deep .field .mat-mdc-select-min-line {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .field-placeholder {
-  width: min(100%, 280px);
+  width: 100%;
   min-height: 56px;
   border: 1px solid var(--app-border);
   border-radius: 8px;
@@ -394,8 +399,6 @@ app-season-summary-card {
   }
 
   .record-tools {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     gap: 8px;
     max-width: none;
   }
@@ -446,11 +449,6 @@ app-season-summary-card {
     scroll-snap-align: start;
   }
 
-  .field,
-  .field-placeholder {
-    width: 100%;
-  }
-
   .report-action-placeholder {
     width: min(100%, 150px);
   }
@@ -473,10 +471,6 @@ app-season-summary-card {
 @media (max-width: 520px) {
   .record-tools {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  :host ::ng-deep .field .mat-mdc-select-min-line {
-    white-space: normal;
   }
 
   .control-action {
