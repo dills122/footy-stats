@@ -139,6 +139,7 @@
           type="text"
           #clubSearch
           placeholder="Start typing a club name"
+          (keydown.enter)="addExactMatch($event)"
           (keydown.arrowdown)="focusResult($event, 0, clubSearch)"
           [value]="clubSearchTerm()"
           (input)="onClubSearchInput($any($event.target).value)"

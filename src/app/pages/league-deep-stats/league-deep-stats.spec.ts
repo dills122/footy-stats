@@ -41,9 +41,11 @@ describe('LeagueDeepStats', () => {
   let component: LeagueDeepStats;
   let store: InstanceType<typeof LeagueStore>;
   const tier = new BehaviorSubject(convertToParamMap({ tier: 'tier1' }));
+  const query = new BehaviorSubject(convertToParamMap({}));
 
   beforeEach(async () => {
     tier.next(convertToParamMap({ tier: 'tier1' }));
+    query.next(convertToParamMap({}));
     await TestBed.configureTestingModule({
       imports: [LeagueDeepStats],
       providers: [
@@ -53,8 +55,10 @@ describe('LeagueDeepStats', () => {
           provide: ActivatedRoute,
           useValue: {
             paramMap: tier.asObservable(),
+            queryParamMap: query.asObservable(),
             snapshot: {
               paramMap: convertToParamMap({ tier: 'tier1' }),
+              queryParamMap: convertToParamMap({}),
             },
           },
         },
@@ -75,6 +79,31 @@ describe('LeagueDeepStats', () => {
     fixture = TestBed.createComponent(LeagueDeepStats);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('returns to a valid profile era without changing the all-time statistics', () => {
+    const link = fixture.nativeElement.querySelector('.back-link');
+    expect(link.getAttribute('href')).toBe('/leagues/tier1');
+    const profile = component.profile();
+    for (const era of ['premier-league', 'recent']) {
+      query.next(convertToParamMap({ returnEra: era, extra: 'ignored' }));
+      fixture.detectChanges();
+      expect(link.getAttribute('href')).toBe(`/leagues/tier1?era=${era}`);
+      expect(component.profile()).toBe(profile);
+    }
+  });
+
+  it.each([
+    ['tier1', 'unknown'],
+    ['tier1', 'all'],
+    ['tier1', 'goal-average'],
+    ['tier2', 'premier-league'],
+  ])('returns to the full %s profile for unavailable or default era %s', (id, returnEra) => {
+    tier.next(convertToParamMap({ tier: id }));
+    query.next(convertToParamMap({ returnEra }));
+    fixture.detectChanges();
+    const link = fixture.nativeElement.querySelector('.back-link');
+    expect(link.getAttribute('href')).toBe(`/leagues/${id}`);
   });
 
   it('renders dense league sections with table links', () => {

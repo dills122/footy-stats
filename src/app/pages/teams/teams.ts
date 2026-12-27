@@ -16,8 +16,7 @@ import {
   type TeamDirectoryItem,
 } from '@app/types';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
-import { normalizeClubSearch } from '@app/utils/club-search';
-import { normalizeClubSearchText } from '@app/utils/club-aliases';
+import { clubSearchMatcher, suggestClubNames } from '@app/utils/club-search';
 
 @Component({
   selector: 'app-teams',
@@ -82,25 +81,27 @@ export class Teams {
   });
   searchQuery = computed(() => this.queryParamMap().get('q') ?? '');
   matchingTeams = computed(() => {
-    const query = normalizeClubSearch(this.searchQuery());
-    return query
-      ? this.teams().filter((team) =>
-          [team.name, ...(team.aliases ?? [])].some((name) =>
-            normalizeClubSearchText(name).includes(query)
-          )
-        )
-      : this.teams();
+    if (!this.searchQuery().trim()) return this.teams();
+    const matches = clubSearchMatcher(this.searchQuery());
+    return this.teams().filter((team) => matches(team.name) || team.aliases?.some(matches));
   });
-
-  exportTeams = computed(() => {
-    const filter = this.selectedFilter();
-    const letter = this.selectedLetter();
-    return this.matchingTeams().filter(
-      (team) =>
-        (filter === 'all' || team.categories.includes(filter)) &&
-        (!letter || team.name[0].toUpperCase() === letter)
+  readonly searchSuggestions = computed(() => {
+    if (this.matchingTeams().length) return [];
+    return suggestClubNames(this.searchQuery()).filter((name) =>
+      this.teams().some((team) => team.name === name && this.matchesFilters(team))
     );
   });
+
+  private matchesFilters(team: TeamDirectoryItem): boolean {
+    const filter = this.selectedFilter();
+    const letter = this.selectedLetter();
+    return (
+      (filter === 'all' || team.categories.includes(filter)) &&
+      (!letter || team.name[0].toUpperCase() === letter)
+    );
+  }
+
+  exportTeams = computed(() => this.matchingTeams().filter((team) => this.matchesFilters(team)));
   exportSummary = computed<ExportSummary>(() => ({
     page: 'Clubs',
     filter: this.selectedFilter(),

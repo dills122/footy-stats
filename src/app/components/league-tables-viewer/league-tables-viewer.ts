@@ -16,6 +16,7 @@ import { LeagueTableView } from '@app/types';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
 import type { DataIssueReportContext } from '@app/utils/data-issue-report';
 import { formatSeason } from '@app/utils/format-season';
+import { PREMIER_LEAGUE_START } from '@app/utils/tier-eras';
 import { getWartimeSuspensionLabelForSpan } from '@app/utils/wartime-suspensions';
 import { LeagueTableComponent } from '../league-table/league-table';
 import { SeasonSummaryCardComponent } from '../season-summary-card/season-summary-card';
@@ -202,6 +203,12 @@ export class LeagueTablesViewerComponent implements OnDestroy {
   });
 
   currentCompetitionName = computed(() => this.competitionName(this.selectedLeague()));
+  protected readonly isPremierLeague = computed(() => {
+    const season = this.selectedYear();
+    return (
+      this.selectedLeague() === 'tier1' && season !== undefined && season >= PREMIER_LEAGUE_START
+    );
+  });
 
   competitionName(tier?: string): string {
     const season = this.selectedYear();
@@ -239,8 +246,8 @@ export class LeagueTablesViewerComponent implements OnDestroy {
       {
         id: 'premier-league-launch',
         label: 'Premier League launch',
-        detail: '1992 top-flight reset',
-        season: 1992,
+        detail: `${PREMIER_LEAGUE_START} top-flight reset`,
+        season: PREMIER_LEAGUE_START,
         tier: 'tier1',
       },
       {

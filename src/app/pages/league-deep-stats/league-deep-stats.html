@@ -19,7 +19,13 @@
 } @else {
 <section class="deep-stats app-surface app-page-shell">
   <nav class="profile-top-actions" aria-label="League deep stats actions">
-    <a class="back-link" [routerLink]="['/leagues', tierId()]">Back to overview</a>
+    <a
+      class="back-link"
+      [routerLink]="['/leagues', tierId()]"
+      [queryParams]="overviewQueryParams()"
+    >
+      Back to overview
+    </a>
     <app-data-export-menu
       menuLabel="Tools"
       [showPrint]="true"

@@ -40,6 +40,7 @@ import {
   type TierRaceRow,
 } from '@app/utils/tier-profile';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
+import { availableTierEras } from '@app/utils/tier-eras';
 
 echarts.use([
   BarChart,
@@ -66,6 +67,9 @@ export class LeagueDeepStats {
   private dataLoader = inject(DataLoaderService);
   private paramMap = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
+  });
+  private readonly queryParamMap = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
   });
 
   tierId = computed(() => this.paramMap().get('tier') ?? '');
@@ -115,6 +119,11 @@ export class LeagueDeepStats {
       }
     );
     return profile.totalRows ? profile : null;
+  });
+  protected readonly overviewQueryParams = computed(() => {
+    const era = this.queryParamMap().get('returnEra');
+    if (!era || era === 'all') return null;
+    return availableTierEras(this.profile()).some((filter) => filter.id === era) ? { era } : null;
   });
   tierLabel = computed(() => this.formatTierLabel(this.tierId()));
   protected latestTable = computed(() => {

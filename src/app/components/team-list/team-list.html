@@ -1,14 +1,17 @@
 <div class="team-list">
-  <label class="club-search app-search-field">
-    <span>Search clubs</span>
+  <div class="club-search app-search-field">
+    <label for="club-search">Search clubs</label>
     <input
       #clubSearch
+      id="club-search"
+      aria-describedby="club-search-hint"
       type="search"
       [value]="searchQuery()"
       autocomplete="off"
       (input)="searchChanged.emit(clubSearch.value)"
     />
-  </label>
+    <small id="club-search-hint">Try a name or nickname like Spurs or Foxes.</small>
+  </div>
   <div class="index-header">
     <h2 class="filter-title">Club Index</h2>
     <div class="index-actions">
@@ -68,7 +71,24 @@
   @if (!filteredTeams().length) {
   <div class="empty-filter-state" role="status">
     <strong>No clubs match these filters.</strong>
+    @if (searchSuggestions().length) {
+    <span>
+      {{ searchSuggestions().length === 1 ? 'Did you mean this one?' : 'Did you mean these?' }}
+    </span>
+    <div class="search-suggestions">
+      @for (name of searchSuggestions(); track name) {
+      <button
+        type="button"
+        class="clear-filters-button"
+        (click)="searchChanged.emit(name); clubSearch.focus()"
+      >
+        {{ name }}
+      </button>
+      }
+    </div>
+    } @else {
     <span>Try a full name such as Manchester United, or clear the filters.</span>
+    }
   </div>
   } @else {
   <div class="table-wrap">

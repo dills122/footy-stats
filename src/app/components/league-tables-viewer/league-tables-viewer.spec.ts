@@ -182,6 +182,18 @@ describe('LeagueTablesViewer', () => {
     expect(component.selectedYear()).toBe(1992);
   });
 
+  it('links Premier League tables to the matching era without mislabelling other competitions', () => {
+    store.hydrate(tableArchiveFixture());
+    const element: HTMLElement = fixture.nativeElement;
+    const records = () => element.querySelector<HTMLAnchorElement>('.record-header-action a');
+    queryParamMap$.next(convertToParamMap({ season: '1992', tier: 'tier1' }));
+    fixture.detectChanges();
+    expect(records()?.getAttribute('href')).toBe('/leagues/tier1?era=premier-league');
+    queryParamMap$.next(convertToParamMap({ season: '1992', tier: 'tier2' }));
+    fixture.detectChanges();
+    expect(records()).toBeNull();
+  });
+
   it('opens a report from Table tools with the selected season and competition', () => {
     queryParamMap$.next(convertToParamMap({ season: '2025', tier: 'tier2' }));
     store.hydrate(tableArchiveFixture());

@@ -1,8 +1,7 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import type { Team } from '@app/store/league.models';
-import { normalizeClubSearchText } from '@app/utils/club-aliases';
-import { normalizeClubSearch } from '@app/utils/club-search';
+import { clubSearchMatcher } from '@app/utils/club-search';
 
 interface ClubOption extends Team {
   label: string;
@@ -67,10 +66,9 @@ export class ClubPicker {
     if (input === null && selected) {
       return [selected, ...this.clubs().filter((club) => club.id !== selected.id)];
     }
-    const query = normalizeClubSearch(input ?? '');
-    return query
-      ? this.clubs().filter((club) => normalizeClubSearchText(club.name).includes(query))
-      : this.clubs();
+    if (!input?.trim()) return this.clubs();
+    const matches = clubSearchMatcher(input);
+    return this.clubs().filter((club) => matches(club.name));
   });
 
   protected clubName(club: Team | null): string {

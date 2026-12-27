@@ -83,5 +83,15 @@
       <h2>How have the Big Six moved since 1992?</h2>
       <a routerLink="/movement">Trace club paths</a>
     </article>
+    <article class="archive-section">
+      <p class="section-kicker">Wrexham · 2022–2025</p>
+      <h2>Where did three promotions take Wrexham?</h2>
+      <a
+        routerLink="/movement"
+        [queryParams]="{ teams: 'Wrexham', start: 2022, end: 2025, collapsed: 1, mode: 'events' }"
+      >
+        Follow Wrexham’s rise
+      </a>
+    </article>
   </section>
 </div>

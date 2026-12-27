@@ -12,6 +12,17 @@
   max-width: 24rem;
 }
 
+.club-search small {
+  color: var(--app-text-subtle);
+  font-weight: 400;
+}
+
+.search-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .index-header {
   display: flex;
   align-items: baseline;
@@ -274,7 +285,7 @@
 .status-pill--active {
   border-color: rgba(34, 197, 94, 0.38);
   background: rgba(34, 197, 94, 0.12);
-  color: var(--app-success);
+  color: color-mix(in srgb, var(--app-success) 70%, var(--app-text-strong));
 }
 
 .span-label {

@@ -26,6 +26,7 @@
   <app-team-list
     [teams]="matchingTeams()"
     [searchQuery]="searchQuery()"
+    [searchSuggestions]="searchSuggestions()"
     [selectedLetter]="selectedLetter()"
     [selectedFilter]="selectedFilter()"
     (letterSelected)="onLetterSelected($event)"

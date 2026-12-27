@@ -21,15 +21,7 @@ import {
   type TierRaceRow,
 } from '@app/utils/tier-profile';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
-
-interface EraFilter {
-  id: string;
-  label: string;
-  detail: string;
-  start: number | null;
-  end: number | null;
-  tier1Only?: boolean;
-}
+import { availableTierEras, ERA_FILTERS, seasonMatchesEra } from '@app/utils/tier-eras';
 
 interface TierDataNoticeDefinition {
   id: string;
@@ -52,45 +44,6 @@ interface TierDataNotice {
 }
 
 type RaceSectionId = 'title' | 'survival' | 'promotion';
-
-const ERA_FILTERS: EraFilter[] = [
-  {
-    id: 'all',
-    label: 'All eras',
-    detail: 'Full archive',
-    start: null,
-    end: null,
-  },
-  {
-    id: 'goal-average',
-    label: 'Goal average',
-    detail: 'Up to 1975',
-    start: null,
-    end: 1975,
-  },
-  {
-    id: 'gd-goals',
-    label: 'GD and goals',
-    detail: '1976-2018',
-    start: 1976,
-    end: 2018,
-  },
-  {
-    id: 'premier-league',
-    label: 'Premier League',
-    detail: '1992 onward',
-    start: 1992,
-    end: null,
-    tier1Only: true,
-  },
-  {
-    id: 'modern',
-    label: 'Modern rules',
-    detail: '2019 onward',
-    start: 2019,
-    end: null,
-  },
-];
 
 const TIER_DATA_NOTICES: TierDataNoticeDefinition[] = [
   {
@@ -151,32 +104,7 @@ export class TierProfile {
     );
     return profile.totalRows ? profile : null;
   });
-  availableEraFilters = computed(() => {
-    const profile = this.fullProfile();
-    if (!profile) {
-      return [];
-    }
-
-    const seasons = profile.seasons;
-    const filters = ERA_FILTERS.filter(
-      (filter) =>
-        (!filter.tier1Only || this.tierId() === 'tier1') &&
-        seasons.some((season) => this.seasonMatchesEra(season, filter))
-    );
-    const latestSeason = profile.latestSeason;
-    if (latestSeason) {
-      const recentFilter: EraFilter = {
-        id: 'recent',
-        label: 'Last 10 seasons',
-        detail: `${Math.max(seasons[0], latestSeason - 9)}-${latestSeason}`,
-        start: latestSeason - 9,
-        end: latestSeason,
-      };
-      filters.push(recentFilter);
-    }
-
-    return filters;
-  });
+  availableEraFilters = computed(() => availableTierEras(this.fullProfile()));
   selectedEraFilter = computed(() => {
     const requestedEra = this.queryParamMap().get('era') ?? 'all';
     return (
@@ -184,6 +112,10 @@ export class TierProfile {
       this.availableEraFilters()[0] ??
       ERA_FILTERS[0]
     );
+  });
+  protected readonly deepStatsQueryParams = computed(() => {
+    const era = this.selectedEraFilter().id;
+    return era === 'all' ? null : { returnEra: era };
   });
   profile = computed(() => {
     const fullProfile = this.fullProfile();
@@ -195,7 +127,7 @@ export class TierProfile {
 
     const filteredEntries = this.store
       .getFullTable()
-      .filter((entry) => this.seasonMatchesEra(entry.season, selectedEra));
+      .filter((entry) => seasonMatchesEra(entry.season, selectedEra));
     const profile = buildTierProfileData(filteredEntries, tier, (teamId) =>
       this.store.getTeamById(teamId)
     );
@@ -490,13 +422,6 @@ export class TierProfile {
     return this.store
       .getFullTable()
       .some((entry) => historicalProfileTier(entry.season, entry.tier) === tier);
-  }
-
-  private seasonMatchesEra(season: number, filter: EraFilter): boolean {
-    return (
-      (filter.start === null || season >= filter.start) &&
-      (filter.end === null || season <= filter.end)
-    );
   }
 
   private affectedSeasonsLabel(seasons: readonly number[], ranges: readonly SeasonRange[]): string {

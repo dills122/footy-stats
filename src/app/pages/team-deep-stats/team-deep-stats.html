@@ -199,7 +199,7 @@
 
   <section class="deep-panel app-panel">
     <div class="panel-head">
-      <h2>Season Rows</h2>
+      <h2 #seasonHeading id="season-rows" tabindex="-1">Season Rows</h2>
       <span>
         {{ deepStats().seasonRows.length | i18nPlural: { '=1': '1 row', other: '# rows' } }}
       </span>
