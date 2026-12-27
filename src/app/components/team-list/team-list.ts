@@ -44,6 +44,7 @@ export class TeamList {
   @Output() searchChanged = new EventEmitter<string>();
 
   readonly searchQuery = input('');
+  readonly searchSuggestions = input<readonly string[]>([]);
 
   selectedLetterSignal = signal<string | null>(null);
   selectedFilterSignal = signal<TeamDirectoryFilter>('all');

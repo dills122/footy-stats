@@ -260,13 +260,15 @@ describe('TeamOverview', () => {
     }
   });
 
-  it('links to the club deep stats route', () => {
-    showProfile();
+  it('links directly to Season Rows from League Path and to the top from Deep stats', () => {
+    showProfile(Array.from({ length: 11 }, (_, i) => 2015 + i));
     const root: HTMLElement = fixture.nativeElement;
     const links = Array.from(root.querySelectorAll('a'));
     const deepStatsLink = links.find((link) => link.textContent?.includes('Deep stats'));
+    const seasonsLink = links.find((link) => link.textContent?.includes('View season-by-season'));
 
     expect(deepStatsLink?.getAttribute('href')).toBe('/teams/alpha%20fc/deep-stats');
+    expect(seasonsLink?.getAttribute('href')).toBe('/teams/alpha%20fc/deep-stats#season-rows');
   });
 
   it('keeps uncovered intervals alongside the archive’s explicit gap explanation', () => {

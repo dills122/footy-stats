@@ -25,7 +25,15 @@
           [rows]="exportRows()"
           [reportContext]="dataIssueContext()"
         />
-        } @else if (loadStatus() !== 'error' && !unavailableTable()) {
+        @if (isPremierLeague()) {
+        <a
+          class="records-link"
+          routerLink="/leagues/tier1"
+          [queryParams]="{ era: 'premier-league' }"
+        >
+          Premier League records
+        </a>
+        } } @else if (loadStatus() !== 'error' && !unavailableTable()) {
         <span class="report-action-placeholder" aria-hidden="true"></span>
         }
       </div>

@@ -9,20 +9,24 @@ Running site: [FootyStats](https://footy.dsteele.dev/)
 
 - Historical standings by season and competition. On mobile, open **Show presets** for shortcuts
   and **Season overview** for the summary. Report issues from **Table tools** and include the
-  club for a row-specific issue. The page URL remembers the selected table.
-- Search from the home page or club directory by name or nickname, including Spurs, Wolves, Gunners and Man Utd.
-  Use the directory’s letter and category filters to narrow the results.
-- Club overview pages with season history, movement, and performance milestones. Choose
+  club for a row-specific issue. The page URL remembers the selected table. From a Premier League
+  table, open **Premier League records** to explore the era starting in 1992/93.
+- Search by name or nickname, including Spurs, Wolves, Foxes and Man Utd. Shared nicknames
+  like Magpies return several clubs. Use the directory’s letter and category filters to narrow the results.
+- Club overview pages with season history, movement, and performance milestones. **View
+  season-by-season data** goes directly to the club’s season rows in Deep Stats. Choose
   **Flag issue** in Recent Seasons to open a report with the club, competition and season filled in.
 - League/tier overview pages with movement leaders, close seasons, notable marks, and churn.
 - Club and league profiles offer exports under **Tools**. Their deep stats pages also offer
   **Print** in the same menu. Use **Jump to** on league stats pages to reach a section directly.
+  **Back to overview** restores the era you selected before opening all-time league stats.
 - League system history includes links to the tables for each era. Share the page URL to
   reopen the selected era.
 - Movement explorer presets for comparing club paths through the pyramid, with a **Season data**
   view for the chart records. Shared movement links use club names to keep the selection stable
   across archive updates. Links also preserve the selected season and Events mode. Older numeric
-  links resolve against the archive in the browser.
+  links resolve against the archive in the browser. Try **Follow Wrexham’s rise** on the home page
+  to see three consecutive promotions. In Movement, press Enter to add a single exact club match.
 - Rivalry comparisons with searchable club pickers, a scorecard, and expandable shared season
   records. Choose a season and share the page URL to reopen the same pair and chart selection.
   For example, `/rivalries/?first=Manchester%20United&second=Manchester%20City&chart=points&season=1891`

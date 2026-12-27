@@ -41,7 +41,13 @@
     </div>
   </header>
   <div class="profile-action-links">
-    <a mat-button [routerLink]="['/leagues', tierId(), 'deep-stats']">{{ deepStatsLabel() }}</a>
+    <a
+      mat-button
+      [routerLink]="['/leagues', tierId(), 'deep-stats']"
+      [queryParams]="deepStatsQueryParams()"
+    >
+      {{ deepStatsLabel() }}
+    </a>
     @if (latestTableQueryParams(); as latestTableParams) {
     <a mat-stroked-button routerLink="/tables" [queryParams]="latestTableParams">
       View latest table

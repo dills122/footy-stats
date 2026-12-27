@@ -256,7 +256,8 @@ describe('TierProfile', () => {
     expect(fixture.nativeElement.textContent).toContain('Showing 1975');
     const element: HTMLElement = fixture.nativeElement;
     expect(element.querySelector('h1')?.textContent).toContain('First Division');
-    const link = element.querySelector('a[href="/leagues/tier1/deep-stats"]')!;
+    const link = element.querySelector('a[href^="/leagues/tier1/deep-stats"]')!;
+    expect(link.getAttribute('href')).toBe('/leagues/tier1/deep-stats?returnEra=goal-average');
     expect(link.textContent).toContain('All-time deep stats (1975–2021)');
     jest
       .spyOn(store, 'getCompetitionName')
@@ -264,6 +265,7 @@ describe('TierProfile', () => {
     queryParamMap$.next(convertToParamMap({ era: 'premier-league' }));
     fixture.detectChanges();
     expect(element.querySelector('h1')?.textContent).toContain('Premier League');
+    expect(link.getAttribute('href')).toBe('/leagues/tier1/deep-stats?returnEra=premier-league');
     expect(link.textContent).toContain('All-time deep stats (1975–2021)');
   });
 

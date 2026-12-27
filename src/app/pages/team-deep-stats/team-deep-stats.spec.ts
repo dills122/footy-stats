@@ -1,10 +1,17 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import {
+  ActivatedRoute,
+  NavigationEnd,
+  Router,
+  Scroll,
+  convertToParamMap,
+  provideRouter,
+} from '@angular/router';
 import { ClubMetadataStore } from '@app/store/club-metadata.store';
 import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { TeamDeepStats } from './team-deep-stats';
 
 jest.mock('echarts/charts', () => ({ LineChart: {} }));
@@ -142,6 +149,45 @@ describe('TeamDeepStats', () => {
     const element: HTMLElement = fixture.nativeElement;
     expect(element.querySelector('.movement-list em')?.textContent?.trim()).toBe(label);
     expect(component.exportRows()[0]['points']).toBe(points);
+  });
+
+  it('focuses Season Rows only for the section link and respects restored positions', () => {
+    const heading: HTMLElement = fixture.nativeElement.querySelector('h2#season-rows');
+    const events = TestBed.inject(Router).events as Subject<Scroll>;
+    const navigation = new NavigationEnd(1, '/', '/');
+    heading.scrollIntoView = jest.fn();
+    events.next(new Scroll(navigation, null, null));
+    fixture.detectChanges();
+    events.next(new Scroll(navigation, [0, 200], 'season-rows'));
+    fixture.detectChanges();
+    expect(heading.scrollIntoView).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(heading);
+
+    events.next(new Scroll(navigation, null, 'season-rows'));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(heading);
+    expect(heading.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
+  });
+
+  it('waits for the season table on a direct link while the archive loads', () => {
+    const loaded = signal(false);
+    component.metadataLoaded = loaded;
+    const events = TestBed.inject(Router).events as Subject<Scroll>;
+    events.next(new Scroll(new NavigationEnd(1, '/', '/'), null, 'season-rows'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#season-rows')).toBeNull();
+
+    const previousScroll = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = jest.fn();
+    try {
+      loaded.set(true);
+      fixture.detectChanges();
+      const heading = fixture.nativeElement.querySelector('#season-rows');
+      expect(document.activeElement).toBe(heading);
+      expect(heading.scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = previousScroll;
+    }
   });
 
   it('skips the scroll area and its links without removing them from keyboard navigation', () => {

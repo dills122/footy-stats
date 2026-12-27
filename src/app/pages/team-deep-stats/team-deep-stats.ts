@@ -1,9 +1,18 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { ThemeService } from '@app/services/theme.service';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, Scroll } from '@angular/router';
+import { filter } from 'rxjs';
 import { LineChart } from 'echarts/charts';
 import {
   DataZoomComponent,
@@ -51,6 +60,22 @@ export class TeamDeepStats {
   private paramMap = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
   });
+  private readonly seasonHeading = viewChild<ElementRef<HTMLElement>>('seasonHeading');
+  private readonly scroll = toSignal(
+    inject(Router).events.pipe(filter((event) => event instanceof Scroll))
+  );
+
+  constructor() {
+    // Direct links can arrive before the archive renders the season table.
+    afterRenderEffect(() => {
+      const event = this.scroll();
+      if (!event?.anchor || event.position) return;
+      const heading = this.seasonHeading()?.nativeElement;
+      if (!heading || heading.id !== event.anchor) return;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+  }
 
   readonly pointsChartModes: { id: PointsChartMode; label: string }[] = [
     { id: 'points', label: 'Points' },

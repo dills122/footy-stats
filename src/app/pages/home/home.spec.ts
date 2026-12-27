@@ -60,6 +60,20 @@ describe('Home', () => {
     expect(root.querySelector('a[href="/tables?season=1888&tier=tier1"]')).toBeTruthy();
   });
 
+  it('links the Wrexham promotion run to its own Events view and retains the Big Six path', () => {
+    const root: HTMLElement = fixture.nativeElement;
+    const links = root.querySelectorAll<HTMLAnchorElement>('a[href^="/movement"]');
+    expect(links).toHaveLength(2);
+    expect(links[0].getAttribute('href')).toBe('/movement');
+    expect(Object.fromEntries(new URL(links[1].href).searchParams)).toEqual({
+      teams: 'Wrexham',
+      start: '2022',
+      end: '2025',
+      collapsed: '1',
+      mode: 'events',
+    });
+  });
+
   it('reserves archive metrics without flashing loading UI before delayed loading is visible', () => {
     const element: HTMLElement = fixture.nativeElement;
 

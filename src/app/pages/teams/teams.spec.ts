@@ -126,6 +126,9 @@ describe('Teams', () => {
     ['QPR', 'Queens Park Rangers'],
     ['MK Dons', 'Milton Keynes Dons'],
     ['Man Utd', 'Manchester United'],
+    ['Man U', 'Manchester United'],
+    ['Foxes', 'Leicester City'],
+    ['The Foxes', 'Leicester City'],
     ['man city', 'Manchester City'],
     ['Spurs', 'Tottenham Hotspur'],
     ['Wolves', 'Wolverhampton Wanderers'],
@@ -138,6 +141,7 @@ describe('Teams', () => {
             { team: 'Queens Park Rangers' },
             { team: 'Milton Keynes Dons' },
             { team: 'Manchester United' },
+            { team: 'Leicester City' },
             { team: 'Manchester City' },
             { team: 'Tottenham Hotspur' },
             { team: 'Wolverhampton Wanderers' },
@@ -148,6 +152,51 @@ describe('Teams', () => {
     });
     params.next(convertToParamMap({ q }));
     expect(component.matchingTeams().map((team) => team.name)).toEqual([expected]);
+  });
+
+  it('keeps shared nicknames and broad searches open to a choice of clubs', () => {
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: {
+        2025: {
+          tier1: [
+            { team: 'Notts County' },
+            { team: 'Newcastle United' },
+            { team: 'Manchester United' },
+          ],
+        },
+      },
+    });
+    params.next(convertToParamMap({ q: 'The Magpies' }));
+    expect(component.matchingTeams().map((team) => team.name)).toEqual([
+      'Newcastle United',
+      'Notts County',
+    ]);
+    params.next(convertToParamMap({ q: 'United' }));
+    expect(component.matchingTeams().map((team) => team.name)).toEqual([
+      'Manchester United',
+      'Newcastle United',
+    ]);
+  });
+
+  it('offers a close nickname suggestion only if the club passes the current filters', () => {
+    TestBed.inject(LeagueStore).hydrate({
+      seasons: { 2025: { tier1: [{ team: 'Leicester City' }] } },
+    });
+    params.next(convertToParamMap({ q: 'Foxs', letter: 'M' }));
+    expect(component.searchSuggestions()).toEqual([]);
+    params.next(convertToParamMap({ q: 'Foxs' }));
+    fixture.detectChanges();
+    expect(component.exportRows()).toEqual([]);
+    const navigate = jest.spyOn(router, 'navigate').mockResolvedValue(true);
+    const suggestion = fixture.nativeElement.querySelector('.search-suggestions button');
+    expect(suggestion.textContent.trim()).toBe('Leicester City');
+    suggestion.click();
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: { q: 'Leicester City' },
+      })
+    );
   });
 
   it('groups names by club, separates reused names, and honors status even outside the latest season', () => {

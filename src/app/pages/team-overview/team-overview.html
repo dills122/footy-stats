@@ -137,7 +137,11 @@
         }
       </ul>
       }
-      <a class="app-club-link" [routerLink]="['/teams', clubId(), 'deep-stats']">
+      <a
+        class="app-club-link"
+        [routerLink]="['/teams', clubId(), 'deep-stats']"
+        fragment="season-rows"
+      >
         View season-by-season data
       </a>
       }

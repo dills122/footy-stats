@@ -284,6 +284,42 @@ describe('MovementExplorer chart presentation', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Unavailable in this archive');
   });
 
+  it('names a single club when opening a shared movement story', () => {
+    openQuery({ teams: 'Arsenal', start: '2024', end: '2025', collapsed: '1', mode: 'events' });
+    expect(component.chartContextTitle()).toBe('Arsenal');
+    expect(component.chartDetailMode()).toBe('events');
+  });
+
+  it('adds a single exact match on Enter and keeps the search ready for another club', () => {
+    component.setSelectedTeamIds([1]);
+    component.configCollapsed.set(false);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const field = element.querySelector<HTMLInputElement>('.search-field input')!;
+    field.focus();
+    const enter = (term: string, composing = false) => {
+      field.value = term;
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: composing }));
+      fixture.detectChanges();
+    };
+
+    for (const term of ['Manchester', 'No such club', 'Arsenal', 'Chels', '']) {
+      enter(term);
+      expect(field.value).toBe(term);
+      expect(component.selectedTeamIds()).toEqual([1]);
+    }
+    enter('Chelsea', true);
+    expect(component.selectedTeamIds()).toEqual([1]);
+    enter('  CHELSEA  ');
+    expect(component.selectedTeams().map((team) => team.name)).toEqual(['Arsenal', 'Chelsea']);
+    expect(field.value).toBe('');
+    expect(document.activeElement).toBe(field);
+    enter('Man City');
+    expect(element.querySelector('[role="status"]')?.textContent).toContain('3/10 selected');
+  });
+
   it('takes Down to the matching club button and supports nicknames', () => {
     component.setSelectedTeamIds([1]);
     component.configCollapsed.set(false);

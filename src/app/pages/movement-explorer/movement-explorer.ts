@@ -40,7 +40,8 @@ import { LeagueStore } from '@app/store/league.store';
 import { DataLoaderService } from '@app/store/services/hydrate-store-json';
 import { competitionLevel } from '@app/utils/competition-level';
 import { buildClubSelections } from '@app/utils/club-selections';
-import { normalizeClubSearch } from '@app/utils/club-search';
+import { normalizeClubSearchText } from '@app/utils/club-aliases';
+import { clubSearchMatcher, normalizeClubSearch } from '@app/utils/club-search';
 import type { ExportRow, ExportSummary } from '@app/utils/data-export';
 import {
   getWartimeSuspensionLabelForSpan,
@@ -512,10 +513,10 @@ export class MovementExplorer {
 
   filteredTeamOptions = computed(() => {
     const selectedIds = new Set(this.selectedTeamIds());
-    const term = normalizeClubSearch(this.clubSearchTerm());
+    const matches = clubSearchMatcher(this.clubSearchTerm());
     return this.teams()
       .filter((team) => !selectedIds.has(this.clubIndex().byId.get(team.id)!))
-      .filter((team) => !term || team.name.toLowerCase().includes(term))
+      .filter((team) => matches(team.name))
       .slice(0, 14);
   });
 
@@ -553,7 +554,12 @@ export class MovementExplorer {
     () => MOVEMENT_CHART_SETUPS.find((setup) => setup.id === this.activeChartSetupId()) ?? null
   );
 
-  chartContextTitle = computed(() => this.activeChartSetup()?.label ?? 'Custom comparison');
+  chartContextTitle = computed(() => {
+    const teams = this.selectedTeams();
+    return (
+      this.activeChartSetup()?.label ?? (teams.length === 1 ? teams[0].name : 'Custom comparison')
+    );
+  });
 
   selectedSeasonRangeLabel = computed(() => {
     const start = this.selectedStartSeason();
@@ -1167,6 +1173,18 @@ export class MovementExplorer {
   }
 
   private readonly searchResults = viewChildren<ElementRef<HTMLButtonElement>>('clubResult');
+
+  protected addExactMatch(event: Event) {
+    if (event instanceof KeyboardEvent && event.isComposing) return;
+    const matches = this.filteredTeamOptions();
+    if (
+      matches.length === 1 &&
+      normalizeClubSearchText(matches[0].name) === normalizeClubSearch(this.clubSearchTerm())
+    ) {
+      event.preventDefault();
+      this.addTeam(matches[0].id);
+    }
+  }
 
   protected focusResult(event: Event, index: number, search: HTMLInputElement) {
     const target = index < 0 ? search : this.searchResults()[index]?.nativeElement;
